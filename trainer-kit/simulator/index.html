@@ -6,6 +6,7 @@
 <title>8085/8086 Trainer Kit Simulator · Siam Sadik Nayem</title>
 <meta name="description" content="Browser-based 8085 and 8086 microprocessor trainer kit simulator with 8255, 8253, 8259, 8250/8251, ADC and DAC peripherals. A how-to guide with sample programs is at siamsadiknayem.github.io/trainer-kit/.">
 <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<meta name="author" content="Siam Sadik Nayem">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -200,6 +201,16 @@ textarea#src{border:0;resize:none;padding:10px 12px;font-size:13px;line-height:1
 .mem td.chg{color:var(--accent);font-weight:600}
 .hint{font-size:13px;color:var(--mute);padding:0 12px 12px;margin:0}
 .kbd{font:600 12px "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px}
+/* developer credit (bottom of the page) */
+.credit{background:var(--bench);color:var(--silk);border-top:1px solid #ffffff1c;padding:22px max(16px,2vw) 28px;font-size:14px;line-height:1.6}
+.credit .in{max-width:1180px;margin:0 auto;display:flex;flex-wrap:wrap;gap:10px 32px;align-items:baseline;justify-content:space-between}
+.credit b{font:700 18px "Barlow Condensed","Arial Narrow",Barlow,sans-serif;letter-spacing:.02em;color:#fff}
+.credit .who{display:grid;gap:2px}
+.credit .role{color:#cfe0d4}
+.credit ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 18px}
+.credit a{color:var(--fn);text-decoration:underline;text-underline-offset:3px;display:inline-block;padding:4px 0}
+.credit a:hover{color:#fff}
+.credit small{display:block;width:100%;color:#a9c2b3;font-size:12.5px}
 @media(max-width:600px){.top{position:static}.edwrap,.listing{height:340px}.brand small{display:none}.status{margin-left:0;width:100%}.chips{padding:4px 6px;gap:10px 6px}.chip{font-size:9.5px}.kgrid{gap:6px}.silkline{font-size:13px}}
 @media(prefers-reduced-motion:reduce){.chip,.disp polygon,.key{transition:none}}
 </style>
@@ -351,6 +362,23 @@ textarea#src{border:0;resize:none;padding:10px 12px;font-size:13px;line-height:1
   </div>
 </section>
 </div>
+<!-- ===== DEVELOPER CREDIT: edit name, roles and links here ===== -->
+<footer class="credit" aria-label="Developer">
+  <div class="in">
+    <div class="who">
+      <span>Developed by <b>Siam Sadik Nayem</b></span>
+      <span class="role">Lecturer, Dept. of CSE, Bangladesh University · Adjunct Lecturer, Dept. of EEE, Southeast University</span>
+    </div>
+    <ul>
+      <li><a href="../../">Website</a></li>
+      <li><a href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to=siamsadik202@gmail.com&amp;su=8085%2F8086%20Trainer%20Kit%20Simulator" target="_blank" rel="noopener" aria-label="Email siamsadik202@gmail.com (opens in a new tab)">siamsadik202@gmail.com</a></li>
+      <li><a href="https://www.linkedin.com/in/siam-sadik-nayem/" target="_blank" rel="noopener" aria-label="LinkedIn (opens in a new tab)">LinkedIn</a></li>
+      <li><a href="https://scholar.google.com/citations?user=c8YqMrMAAAAJ" target="_blank" rel="noopener" aria-label="Google Scholar (opens in a new tab)">Google Scholar</a></li>
+      <li><a href="../">How to use this kit</a></li>
+    </ul>
+    <small>© 2026 Siam Sadik Nayem · 8085 / 8086 Trainer Kit Simulator, made for microprocessor and assembly language teaching.</small>
+  </div>
+</footer>
 <script>
 // ===== Shared assembler helpers =====
 const hex = (v, n) => (v >>> 0).toString(16).toUpperCase().padStart(n, '0');

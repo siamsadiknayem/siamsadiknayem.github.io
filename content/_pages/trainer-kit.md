@@ -338,3 +338,7 @@ These addresses belong to this simulator. The trainer kit in your lab may use di
 | No sound | Tick **Speaker on OUT2** in the 8253 tab. |
 
 Your own program is saved in this browser under **My program**. It stays there for next time, but it is not saved anywhere else. Press **Copy** above the editor and keep a copy in a file.
+
+---
+
+<p class="small secondary">Developed by <strong>Siam Sadik Nayem</strong>, Lecturer, Dept. of CSE, Bangladesh University, and Adjunct Lecturer, Dept. of EEE, Southeast University. Questions or a bug to report? <a href="{% include email-href.html subject="8085/8086 Trainer Kit Simulator" %}" target="_blank" rel="noopener" aria-label="Email Siam Sadik Nayem (opens in a new tab)">Email me</a>.</p>
