@@ -2,6 +2,7 @@
 - { title: Research, url: /research/, key: research }
 - { title: Publications, url: /publications/, key: publications }
 - { title: Teaching, url: /teaching/, key: teaching }
+- { title: Trainer Kit, url: /trainer-kit/, key: trainer-kit }
 - { title: About, url: /about/, key: about }
 - { title: Updates, url: /updates/, key: updates }
 - { title: CV, url: /cv/, key: cv }

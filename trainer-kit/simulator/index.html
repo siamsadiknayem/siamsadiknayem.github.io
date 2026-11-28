@@ -1,0 +1,3016 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>8085/8086 Trainer Kit Simulator · Siam Sadik Nayem</title>
+<meta name="description" content="Browser-based 8085 and 8086 microprocessor trainer kit simulator with 8255, 8253, 8259, 8250/8251, ADC and DAC peripherals. A how-to guide with sample programs is at siamsadiknayem.github.io/trainer-kit/.">
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday lab tool: a student's bench trainer, exact and calm
+   IDEA the green single-board trainer kit itself, keypad and glowing digits, with the bench notebook (editor) beside it
+   PICTURE the kit board: chips that glow when addressed, 8-digit 7-segment display, GPIO LEDs, the 32-key keypad
+   COLOUR PCB green field for the bench, white paper for the IDE, seven-segment orange for live state, keycap yellow for actions
+   TYPE Barlow Condensed for silkscreen and keycaps, Barlow for text, JetBrains Mono for code
+   LAYOUT laptop: kit column left on green, IDE right; 720px and phone: kit, then controls, then IDE */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#101512);--ink:light-dark(#14201a,#e3ebe5);--mute:light-dark(#5b6b62,#93a39a);
+--line:light-dark(#d9e0db,#2a352f);--card:light-dark(#f6f8f6,#161d19);--hi:light-dark(#fff1e6,#3a2216);
+--bench:#0b3a24;--pcb:#0f5a35;--pcb2:#0c4a2c;--silk:#e9f1e8;--pad:#c8a64e;
+--seg:#ff5a1f;--segoff:#3a1c12;--key:#f3f1e8;--fn:#f2c21a;--fnink:#231c00;--red:#ff3030;
+--accent:light-dark(#c2410c,#ff7a3d);--ok:light-dark(#11713f,#4ad48a);--bad:light-dark(#b42318,#ff6b5e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.mono,code,pre,textarea{font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace,ui-monospace,monospace}
+
+/* top bar */
+.top{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:10px max(16px,2vw);background:var(--bench);color:var(--silk);border-bottom:1px solid #0006}
+.brand{font:700 22px/1 "Barlow Condensed","Arial Narrow",Barlow,sans-serif,sans-serif;letter-spacing:.01em;white-space:nowrap}
+.brand small{font:500 14px Barlow,sans-serif;opacity:.75;margin-left:8px}
+.seg2{display:inline-flex;background:#0006;border-radius:10px;padding:3px}
+.seg2 button{border:0;background:none;color:var(--silk);padding:6px 14px;border-radius:8px;font:700 16px "Barlow Condensed","Arial Narrow",Barlow,sans-serif;min-height:36px}
+.seg2 button[aria-pressed=true]{background:var(--fn);color:var(--fnink)}
+.tb{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.btn{border:1px solid #fff3;background:#ffffff14;color:var(--silk);border-radius:8px;padding:6px 12px;min-height:38px;font-weight:600;white-space:nowrap}
+.btn:hover{background:#ffffff26}
+a.btn{display:inline-flex;align-items:center;text-decoration:none}
+.btn.pri{background:var(--fn);color:var(--fnink);border-color:var(--fn)}
+.btn.pri:hover{filter:brightness(1.07)}
+.btn:disabled{opacity:.45;cursor:default}
+.top select{background:#0006;color:var(--silk);border:1px solid #fff3;border-radius:8px;min-height:38px;padding:4px 8px}
+.status{margin-left:auto;display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px;white-space:nowrap;max-width:100%}
+.status i{width:10px;height:10px;border-radius:50%;background:#6b7d72;flex:none}
+.status.run i{background:#43e07a;box-shadow:0 0 8px #43e07a}
+.status.halt i{background:var(--fn)}
+.status.err i{background:var(--red)}
+#statusText{overflow:hidden;text-overflow:ellipsis}
+
+/* layout */
+.main{display:grid;grid-template-columns:minmax(0,1fr)}
+@media(min-width:1060px){.main{grid-template-columns:minmax(500px,600px) minmax(0,1fr)}}
+.kitcol{background:var(--bench);padding:16px max(16px,2vw) 24px;color:var(--silk)}
+.kitcol>*{max-width:620px;margin-left:auto;margin-right:auto}
+.idecol{padding:16px max(16px,2vw) 32px;display:grid;gap:16px;align-content:start}
+
+/* board */
+.board{position:relative;background:radial-gradient(120% 80% at 30% 0%,#13693f,var(--pcb) 45%,var(--pcb2));border-radius:14px;padding:14px 14px 18px;box-shadow:inset 0 0 0 2px #0a3f25,inset 0 0 0 4px #1d7a4a55,0 10px 30px #0008}
+.board::before{content:"";position:absolute;inset:0;border-radius:14px;pointer-events:none;background:repeating-linear-gradient(90deg,transparent 0 46px,#ffffff08 46px 47px),repeating-linear-gradient(0deg,transparent 0 38px,#ffffff06 38px 39px)}
+.hole{position:absolute;width:16px;height:16px;border-radius:50%;background:radial-gradient(#0b2016 40%,var(--pad) 42% 62%,transparent 64%)}
+.chips{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 10px;padding:6px 18px 4px}
+.chip{position:relative;height:34px;border-radius:3px;background:linear-gradient(#2a2a2c,#161617);color:#c9c9c9;font:600 11px/34px "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;text-align:center;white-space:nowrap;overflow:hidden;box-shadow:0 2px 0 #000a;transition:box-shadow .25s,color .25s}
+.chip::before,.chip::after{content:"";position:absolute;left:4px;right:4px;height:3px;background:repeating-linear-gradient(90deg,#b9b9b9 0 3px,transparent 3px 7px)}
+.chip::before{top:-3px}.chip::after{bottom:-3px}
+.chip.big{grid-column:span 2;font-size:13px}
+.chip.act{color:#ffd9c7;box-shadow:0 0 0 1px var(--seg),0 0 14px 2px #ff5a1f99}
+.chip .dot{position:absolute;left:6px;top:13px;width:6px;height:6px;border-radius:50%;background:#444}
+.silkline{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:14px 6px 6px;font:700 15px "Barlow Condensed","Arial Narrow",Barlow,sans-serif;letter-spacing:.06em;color:var(--silk)}
+.silkline span:last-child{font-weight:600;opacity:.8;font-size:13px}
+.disp{display:flex;gap:1.2%;background:linear-gradient(#2b120c,#1a0905);border-radius:6px;padding:10px 12px;box-shadow:inset 0 2px 8px #000c,0 0 0 3px #120604}
+.disp svg{flex:1;height:auto;display:block}
+.disp polygon,.disp circle{fill:var(--segoff);transition:fill .04s}
+.disp .on{fill:var(--seg);filter:drop-shadow(0 0 3px #ff5a1fbb)}
+.ledrow{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:10px 4px 12px;font:600 12px "Barlow Condensed","Arial Narrow",Barlow,sans-serif;letter-spacing:.05em}
+.leds{display:flex;gap:8px;align-items:flex-end}
+.led{display:grid;justify-items:center;gap:2px}
+.led i{width:14px;height:14px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#7a2a2a,#3a0d0d);box-shadow:inset 0 -2px 2px #0006}
+.led.on i{background:radial-gradient(circle at 35% 30%,#ffd0d0,var(--red) 45%,#a00);box-shadow:0 0 10px 2px #ff3030aa}
+.led small{font-size:10px;opacity:.8}
+.sw{display:inline-flex;align-items:center;gap:8px;cursor:pointer;user-select:none}
+.sw input{appearance:none;width:40px;height:22px;border-radius:11px;background:#0a2d1b;border:1px solid #ffffff40;position:relative;cursor:pointer;margin:0}
+.sw input::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#dfe6e1;transition:left .15s}
+.sw input:checked{background:#2f8f5b}
+.sw input:checked::after{left:20px}
+.keypad{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4%;background:#151515;border-radius:6px;padding:4% 4% 5%;box-shadow:0 6px 18px #000a,inset 0 0 0 1px #333}
+.kgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.key{position:relative;aspect-ratio:1/1;border:0;border-radius:4px;display:grid;place-items:center;align-content:center;gap:1px;padding:2px;box-shadow:0 3px 0 #0009,inset 0 -2px 0 #0002;transition:transform .05s;touch-action:manipulation}
+.key:active,.key.down{transform:translateY(2px);box-shadow:0 1px 0 #0009}
+.key.hex{background:var(--key);color:#111}
+.key.hex b{font:700 clamp(18px,3.6vw,30px)/1 Barlow,sans-serif}
+.key.hex .lab{font:700 clamp(9px,1.6vw,12px)/1.1 "Barlow Condensed","Arial Narrow",Barlow,sans-serif;border-bottom:1px solid #999;padding:0 2px 1px;min-height:11px;letter-spacing:.02em}
+.key.fn{background:var(--fn);color:var(--fnink);overflow:hidden;letter-spacing:-.01em;font:700 clamp(11px,2vw,16px)/1.05 "Barlow Condensed","Arial Narrow",Barlow,sans-serif;text-align:center}
+.key.fn.long{font-size:clamp(9px,1.45vw,13px);letter-spacing:-.01em}
+.key.fn.rep-on{box-shadow:0 0 0 3px #fff,0 3px 0 #0009}
+.kit-note{margin:12px 2px 0;font-size:13px;color:#cfe0d4;line-height:1.45}
+.kit-note b{color:#fff}
+
+/* peripheral tabs */
+.ptabs{margin-top:18px;background:#0a2e1d;border-radius:12px;border:1px solid #ffffff1c;overflow:hidden}
+.tabs{display:flex;overflow-x:auto;gap:2px;padding:6px 6px 0;background:#08261a}
+.tabs button{flex:none;border:0;background:none;color:#cfe0d4;padding:8px 12px;border-radius:8px 8px 0 0;font-weight:600;white-space:nowrap;min-height:40px}
+.tabs button[aria-selected=true]{background:#0a2e1d;color:#fff;box-shadow:inset 0 2px 0 var(--fn)}
+.pane{padding:14px;display:none;font-size:14px;color:#dbe8df}
+.pane.show{display:block}
+.pane h4{margin:6px 0 8px;font:700 17px "Barlow Condensed","Arial Narrow",Barlow,sans-serif;letter-spacing:.02em;color:#fff}
+.pane p{margin:6px 0}
+.pane .sub{color:#a9c2b3;font-size:13px}
+.row8{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 0;border-top:1px solid #ffffff14}
+.row8 .nm{width:78px;font:600 13px "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace}
+.badge{font:600 11px "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;padding:2px 6px;border-radius:5px;background:#ffffff1a}
+.badge.o{background:#ff5a1f33;color:#ffb08c}.badge.i{background:#38bdf833;color:#a5dcf5}
+.bits{display:flex;gap:4px}
+.bit{width:22px;height:22px;border-radius:5px;border:1px solid #ffffff33;background:#06201390;display:grid;place-items:center;font:600 10px "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;color:#8fb19d;padding:0}
+.bit.on{background:#ff3030;border-color:#ff6b6b;color:#fff;box-shadow:0 0 8px #ff303088}
+button.bit.on{background:#f2c21a;border-color:#f2c21a;color:#231c00;box-shadow:none}
+.bit.dim{opacity:.35}
+.hexv{font:600 13px "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;color:#fff;min-width:34px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.cardp{background:#ffffff0d;border:1px solid #ffffff1a;border-radius:10px;padding:10px}
+.cardp .k{font:600 12px "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;color:#a9c2b3}
+.cardp .v{font:600 20px "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;color:#fff}
+.pill{display:inline-flex;gap:6px;align-items:center;font:600 12px "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace}
+.pill i{width:12px;height:12px;border-radius:50%;background:#2a3d33;display:inline-block}
+.pill i.on{background:#43e07a;box-shadow:0 0 8px #43e07a}
+.term{background:#030d08;color:#8ef0b0;border-radius:8px;padding:10px;height:190px;overflow:auto;white-space:pre-wrap;word-break:break-all;font:13px/1.45 "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;border:1px solid #ffffff22}
+.term:focus{outline:2px solid var(--fn)}
+.scope{position:relative;height:200px;background:#03120b;border-radius:8px;border:1px solid #ffffff22}
+.scope canvas{position:absolute;inset:0;width:100%;height:100%}
+.slider{display:flex;align-items:center;gap:10px;margin:6px 0}
+.slider input[type=range]{flex:1;accent-color:#f2c21a;height:30px}
+.small{font-size:12px}
+.tbl{width:100%;border-collapse:collapse;font:12.5px "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace}
+.tbl td,.tbl th{padding:4px 6px;border-bottom:1px solid #ffffff14;text-align:left;vertical-align:top}
+.tbl th{color:#a9c2b3;font-weight:600}
+.pbtn{border:1px solid #ffffff33;background:#ffffff12;color:#fff;border-radius:7px;padding:4px 10px;min-height:34px;font-weight:600}
+.pbtn:hover{background:#ffffff22}
+.motor{width:120px;height:120px;flex:none}
+.scroll{overflow-x:auto}
+
+/* IDE */
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px}
+.card>header{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}
+.card>header h3{margin:0;font:700 18px "Barlow Condensed","Arial Narrow",Barlow,sans-serif;letter-spacing:.01em;margin-right:auto}
+.lesson{display:grid;gap:8px}
+.lesson select{width:100%;min-height:42px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:6px 10px;font-size:16px}
+.lesson p{margin:0;color:var(--mute);font-size:14px}
+.ttabs{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.ttabs button{border:0;background:var(--bg);padding:5px 12px;min-height:34px;font-weight:600;color:var(--mute)}
+.ttabs button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.ibtn{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:5px 12px;min-height:36px;font-weight:600}
+.ibtn:hover{border-color:var(--ink)}
+.ibtn.pri{background:var(--fn);border-color:#c79c00;color:var(--fnink)}
+.edwrap{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);height:430px;background:var(--bg);border-radius:0 0 12px 12px;overflow:hidden}
+.gutter{overflow:hidden;padding:10px 8px 10px 10px;text-align:right;color:var(--mute);font:13px/1.6 "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;user-select:none;background:var(--card);border-right:1px solid var(--line);min-width:44px}
+.gutter div.err{color:var(--bad);font-weight:700}
+textarea#src{border:0;resize:none;padding:10px 12px;font-size:13px;line-height:1.6;background:var(--bg);white-space:pre;overflow:auto;tab-size:8;outline:none}
+.listing{height:430px;overflow:auto;background:var(--bg);border-radius:0 0 12px 12px;font:12.5px/1.6 "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace}
+.listing table{border-collapse:collapse;width:100%}
+.listing td{padding:0 8px;white-space:pre;vertical-align:top}
+.listing td.bp{width:22px;cursor:pointer;color:var(--bad);text-align:center;padding:0}
+.listing td.bp:hover::before{content:"○";color:var(--mute)}
+.listing tr.has-bp td.bp::before{content:"●"}
+.listing td.a{color:var(--mute)}
+.listing td.b{color:var(--accent)}
+.listing tr.cur{background:var(--hi);box-shadow:inset 3px 0 0 var(--seg)}
+.listing tr.errrow{background:color-mix(in srgb,var(--bad) 14%,transparent)}
+.errs{margin:0;padding:8px 12px;list-style:none;border-top:1px solid var(--line);font-size:14px}
+.errs li{color:var(--bad);cursor:pointer;padding:2px 0}
+.errs li.ok{color:var(--ok);cursor:default}
+.regs{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;padding:12px}
+.reg{display:grid;gap:2px;border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--bg)}
+.reg label{font:600 12px "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;color:var(--mute)}
+.reg input{border:0;background:none;font:600 17px "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;padding:0;width:100%;text-transform:uppercase}
+.reg.chg{border-color:var(--seg);background:var(--hi)}
+.flags{display:flex;flex-wrap:wrap;gap:6px;padding:0 12px 12px}
+.flag{border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:4px 10px;min-height:36px;font:600 13px "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;display:flex;gap:6px;align-items:center}
+.flag b{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:5px;background:var(--line);color:var(--ink)}
+.flag.on b{background:var(--seg);color:#fff}
+.curins{padding:0 12px 12px;font:13px "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;color:var(--mute)}
+.curins b{color:var(--ink)}
+.memhead{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.memhead input{width:110px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:5px 8px;min-height:36px;font:600 15px "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;text-transform:uppercase}
+.mem{overflow-x:auto;padding:8px 12px 12px}
+.mem table{border-collapse:collapse;font:12.5px/1.7 "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace}
+.mem td{padding:0 3px;white-space:pre}
+.mem td.ad{color:var(--mute);padding-right:10px}
+.mem td.by{cursor:pointer;border-radius:3px}
+.mem td.by:hover{background:var(--line)}
+.mem td.pc{background:var(--seg);color:#fff}
+.mem td.sp{outline:1px dashed var(--accent)}
+.mem td.sel{outline:2px solid var(--ink)}
+.mem td.asc{color:var(--mute);padding-left:12px}
+.mem td.chg{color:var(--accent);font-weight:600}
+.hint{font-size:13px;color:var(--mute);padding:0 12px 12px;margin:0}
+.kbd{font:600 12px "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px}
+@media(max-width:600px){.top{position:static}.edwrap,.listing{height:340px}.brand small{display:none}.status{margin-left:0;width:100%}.chips{padding:4px 6px;gap:10px 6px}.chip{font-size:9.5px}.kgrid{gap:6px}.silkline{font-size:13px}}
+@media(prefers-reduced-motion:reduce){.chip,.disp polygon,.key{transition:none}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">μP Trainer Kit<small>8085 · 8086 · peripherals</small></div>
+  <div class="seg2" role="group" aria-label="Processor">
+    <button id="m8085" aria-pressed="false">8085</button><button id="m8086" aria-pressed="true">8086</button>
+  </div>
+  <div class="tb">
+    <button class="btn pri" id="bAsm" title="Assemble and load (Ctrl+Enter)">Assemble &amp; load</button>
+    <button class="btn" id="bRun" title="Run (F5)">Run</button>
+    <button class="btn" id="bStep" title="Single step (F10)">Step</button>
+    <button class="btn" id="bStop" title="Stop">Stop</button>
+    <button class="btn" id="bReset" title="Reset CPU and peripherals">Reset</button>
+    <select id="speed" aria-label="Speed">
+      <option value="1">Real time</option>
+      <option value="0.1">1/10 speed</option>
+      <option value="0.01">1/100 speed</option>
+      <option value="anim">Animate (4 steps/s)</option>
+      <option value="max">Maximum</option>
+    </select>
+  </div>
+  <a class="btn" href="../" title="How to use this kit, with sample programs">← How to use</a>
+  <div class="status" id="status"><i></i><span id="statusText">Ready</span></div>
+</header>
+
+<div class="main">
+<section class="kitcol" aria-label="Trainer kit">
+  <div class="board" id="board">
+    <span class="hole" style="left:6px;top:6px"></span><span class="hole" style="right:6px;top:6px"></span>
+    <div class="chips" id="chips"></div>
+    <div class="silkline"><span id="silkTitle">8086 MICROPROCESSOR KIT</span><span id="silkClock">5 MHz · 1 MB</span></div>
+    <div class="disp" id="disp" aria-label="Seven-segment display"></div>
+    <div class="ledrow">
+      <div class="leds" id="gpioLeds" aria-label="GPIO1 LEDs, port 00H"></div>
+      <span>GPIO1 LED · 00H</span>
+      <label class="sw" title="Connects the 10 ms tick to the CPU interrupt input"><input type="checkbox" id="tickSw"><span id="tickLbl">10 ms tick → INTR</span></label>
+    </div>
+    <div class="keypad" id="keypad"><div class="kgrid" id="kHex"></div><div class="kgrid" id="kFn"></div></div>
+  </div>
+  <p class="kit-note" id="kitNote"></p>
+
+  <div class="ptabs">
+    <div class="tabs" role="tablist" id="ptabs">
+      <button role="tab" data-p="ppi" aria-selected="true">GPIO · 8255</button>
+      <button role="tab" data-p="pit" aria-selected="false">8253 timer</button>
+      <button role="tab" data-p="int" aria-selected="false">Interrupts · 8259</button>
+      <button role="tab" data-p="serial" aria-selected="false">Serial</button>
+      <button role="tab" data-p="adc" aria-selected="false">ADC · DAC</button>
+      <button role="tab" data-p="map" aria-selected="false">I/O map</button>
+    </div>
+    <div class="pane show" id="p-ppi">
+      <h4>GPIO port 00H</h4>
+      <div class="row8"><span class="nm">OUT 00H</span><div class="bits" id="gpioOutBits"></div><span class="hexv" id="gpioOutV"></span></div>
+      <div class="row8"><span class="nm">IN 00H</span><div class="bits" id="gpioInBits"></div><span class="hexv" id="gpioInV"></span><span class="sub">tap to flip switches</span></div>
+      <h4 style="margin-top:14px">8255 PPI <span class="sub" id="ppiPorts"></span></h4>
+      <p class="sub" id="ppiDesc"></p>
+      <div id="ppiRows"></div>
+      <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-top:8px">
+        <svg class="motor" id="motor" viewBox="0 0 120 120" aria-label="Stepper motor on PC0-PC3"></svg>
+        <div><b>Stepper motor</b> on PC0–PC3<br><span class="sub" id="motorTxt">Position 0°</span><br><span class="sub">Full step: 03, 06, 0C, 09 → clockwise</span></div>
+        <svg viewBox="0 0 60 100" width="44" id="paSeg" aria-label="7-segment on port A"></svg><span class="sub">7-segment on PA<br>(bit 0 = a … bit 7 = dp)</span>
+      </div>
+    </div>
+    <div class="pane" id="p-pit">
+      <h4>8253 / 8254 programmable interval timer <span class="sub" id="pitPorts"></span></h4>
+      <p class="sub">CLK0–CLK2 = 1 MHz. OUT0 drives 8259 IR0. OUT2 drives the speaker. Count = 1,000,000 / frequency.</p>
+      <div class="grid2" id="pitCards"></div>
+      <div class="row8" style="margin-top:10px"><label class="sw"><input type="checkbox" id="spk"><span>Speaker on OUT2 (sound)</span></label><span class="sub" id="spkTxt"></span></div>
+    </div>
+    <div class="pane" id="p-int">
+      <h4>CPU interrupt pins</h4>
+      <div id="cpuPins" class="row8" style="border:0"></div>
+      <div class="row8" id="intBtns"></div>
+      <h4 style="margin-top:12px">8259 PIC <span class="sub" id="picPorts"></span></h4>
+      <p class="sub">IR0 ← 8253 OUT0 · IR1 ← 10 ms tick · IR2 ← 8250 INTR · IR3 ← ADC EOC · IR4–IR7 ← buttons below</p>
+      <div id="picRows"></div>
+      <div class="row8"><span class="nm">Raise</span><div class="bits" id="irBtns"></div></div>
+      <p class="sub" id="picState"></p>
+      <div class="sub mono" id="picLog" style="font-size:12px"></div>
+    </div>
+    <div class="pane" id="p-serial">
+      <h4>Serial terminal</h4>
+      <p class="sub" id="serPorts"></p>
+      <div class="term" id="term" tabindex="0" aria-label="Terminal: click and type to send characters"></div>
+      <div class="row8" style="border:0"><span class="sub" id="serInfo"></span><button class="pbtn" id="termClr" style="margin-left:auto">Clear</button></div>
+      <p class="sub" id="serWarn" style="color:#ffb08c"></p>
+    </div>
+    <div class="pane" id="p-adc">
+      <h4>ADC0809 <span class="sub" id="adcPorts"></span></h4>
+      <div class="slider"><span class="mono small" style="width:64px">CH0 pot</span><input type="range" id="adc0" min="0" max="255" value="128"><span class="hexv" id="adc0v"></span></div>
+      <div class="slider"><span class="mono small" style="width:64px">CH1 temp</span><input type="range" id="adc1" min="0" max="255" value="64"><span class="hexv" id="adc1v"></span></div>
+      <p class="sub" id="adcState"></p>
+      <h4 style="margin-top:12px">DAC0800 on port 70H → oscilloscope</h4>
+      <div class="scope"><canvas id="scope"></canvas></div>
+      <div class="row8" style="border:0"><span class="sub">Time per division</span>
+        <select id="tdiv" class="pbtn"><option value="0.0001">0.1 ms</option><option value="0.0005">0.5 ms</option><option value="0.001" selected>1 ms</option><option value="0.005">5 ms</option><option value="0.02">20 ms</option></select>
+        <span class="sub" id="dacTxt"></span></div>
+    </div>
+    <div class="pane" id="p-map">
+      <h4>I/O map for this kit</h4>
+      <p class="sub" id="mapNote"></p>
+      <div class="scroll"><table class="tbl" id="mapTbl"></table></div>
+      <h4 style="margin-top:12px">Seven-segment codes (bit 0 = a … bit 6 = g, bit 7 = dp)</h4>
+      <div class="scroll"><table class="tbl" id="segTbl"></table></div>
+      <h4 style="margin-top:12px">Last I/O cycles</h4>
+      <div class="scroll"><table class="tbl" id="ioLog"></table></div>
+    </div>
+  </div>
+</section>
+
+<section class="idecol" aria-label="Program editor">
+  <div class="card lesson" style="padding:12px">
+    <label for="lessonSel" class="sub" style="font-weight:600">Lesson program</label>
+    <select id="lessonSel"></select>
+    <p id="lessonDesc"></p>
+  </div>
+
+  <div class="card">
+    <header>
+      <h3>Program</h3>
+      <div class="ttabs"><button id="tSrc" aria-pressed="true">Source</button><button id="tLst" aria-pressed="false">Listing</button></div>
+      <button class="ibtn" id="bCopy">Copy</button>
+      <button class="ibtn pri" id="bAsm2">Assemble &amp; load</button>
+    </header>
+    <div class="edwrap" id="edwrap"><div class="gutter" id="gutter"></div><textarea id="src" spellcheck="false" aria-label="Assembly source"></textarea></div>
+    <div class="listing" id="listing" hidden></div>
+    <ul class="errs" id="errs"></ul>
+  </div>
+
+  <div class="card">
+    <header><h3>Registers and flags</h3><span class="sub" style="color:var(--mute);font-size:13px" id="cycTxt"></span></header>
+    <div class="regs" id="regs"></div>
+    <div class="flags" id="flags"></div>
+    <div class="curins" id="curins"></div>
+  </div>
+
+  <div class="card">
+    <header class="memhead">
+      <h3>Memory</h3>
+      <input id="memAddr" value="0400" aria-label="Start address">
+      <div class="ttabs"><button id="mHex" aria-pressed="true">Hex</button><button id="mDis" aria-pressed="false">Disassembly</button></div>
+      <button class="ibtn" id="mPC">Go to PC</button><button class="ibtn" id="mSP">Go to SP</button>
+    </header>
+    <div class="mem" id="mem"></div>
+    <p class="hint">Click a byte, then type two hex digits to change it. <span class="kbd">F5</span> run · <span class="kbd">F10</span> step · <span class="kbd">Ctrl</span>+<span class="kbd">Enter</span> assemble.</p>
+  </div>
+</section>
+</div>
+<script>
+// ===== Shared assembler helpers =====
+const hex = (v, n) => (v >>> 0).toString(16).toUpperCase().padStart(n, '0');
+
+function stripComment(line) {
+  let q = null;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (q) { if (c === q) q = null; }
+    else if (c === "'" || c === '"') q = c;
+    else if (c === ';') return line.slice(0, i);
+  }
+  return line;
+}
+
+// split operands on top-level commas (respect quotes, brackets, parens)
+function splitOperands(s) {
+  const out = []; let cur = '', q = null, depth = 0;
+  for (const c of s) {
+    if (q) { cur += c; if (c === q) q = null; continue; }
+    if (c === "'" || c === '"') { q = c; cur += c; continue; }
+    if (c === '[' || c === '(') depth++;
+    if (c === ']' || c === ')') depth--;
+    if (c === ',' && depth === 0) { out.push(cur.trim()); cur = ''; continue; }
+    cur += c;
+  }
+  if (cur.trim() !== '' || out.length) out.push(cur.trim());
+  return out;
+}
+
+function parseNumber(t) {
+  let s = t.toUpperCase();
+  if (/^0X[0-9A-F]+$/.test(s)) return parseInt(s.slice(2), 16);
+  if (/^[0-9][0-9A-F]*H$/.test(s)) return parseInt(s.slice(0, -1), 16);
+  if (/^[01]+B$/.test(s)) return parseInt(s.slice(0, -1), 2);
+  if (/^[0-7]+[OQ]$/.test(s)) return parseInt(s.slice(0, -1), 8);
+  if (/^[0-9]+D?$/.test(s)) return parseInt(s, 10);
+  return null;
+}
+
+// Expression evaluator. ctx: {sym(name)->number|undefined, pc, pass}
+// supports + - * / % & | ^ << >> ~, unary -, (), HIGH(), LOW(), $ , 'c'
+function evalExpr(src, ctx) {
+  const toks = [];
+  const re = /\s*(0[xX][0-9a-fA-F]+|[0-9][0-9a-fA-F]*[hH]\b|[0-9]+[A-Za-z]?|'(?:[^']|'')*'|"[^"]*"|<<|>>|[A-Za-z_?@.][A-Za-z0-9_?@.]*|\$|[-+*/%&|^~()])/y;
+  let m, pos = 0;
+  const s = src.trim();
+  while (pos < s.length) {
+    re.lastIndex = pos; m = re.exec(s);
+    if (!m) throw new Error('Bad expression: ' + src);
+    toks.push(m[1]); pos = re.lastIndex;
+    while (pos < s.length && s[pos] === ' ') pos++;
+  }
+  let i = 0;
+  const peek = () => toks[i], next = () => toks[i++];
+  function prim() {
+    const t = next();
+    if (t === undefined) throw new Error('Missing operand in: ' + src);
+    if (t === '(') { const v = expr(); if (next() !== ')') throw new Error('Missing ) in ' + src); return v; }
+    if (t === '-') return -prim();
+    if (t === '+') return prim();
+    if (t === '~') return ~prim();
+    if (t === '$') return ctx.pc;
+    if (t[0] === "'" || t[0] === '"') {
+      const str = t.slice(1, -1);
+      if (str.length === 1) return str.charCodeAt(0);
+      if (str.length === 2) return (str.charCodeAt(0) << 8) | str.charCodeAt(1);
+      throw new Error('String too long in expression');
+    }
+    const n = parseNumber(t);
+    if (n !== null && !isNaN(n)) return n;
+    const u = t.toUpperCase();
+    if (u === 'HIGH' || u === 'LOW') { const v = prim(); return u === 'HIGH' ? (v >> 8) & 255 : v & 255; }
+    const v = ctx.sym(u);
+    if (v === undefined) {
+      if (ctx.pass === 1) { ctx.undef = true; return 0; }
+      throw new Error('Undefined symbol: ' + t);
+    }
+    return v;
+  }
+  function mul() { let v = prim(); while (['*', '/', '%'].includes(peek())) { const o = next(), r = prim(); if (o !== '*' && r === 0) throw new Error('Division by zero'); v = o === '*' ? v * r : o === '/' ? Math.trunc(v / r) : v % r; } return v; }
+  function add() { let v = mul(); while (peek() === '+' || peek() === '-') { const o = next(), r = mul(); v = o === '+' ? v + r : v - r; } return v; }
+  function shf() { let v = add(); while (peek() === '<<' || peek() === '>>') { const o = next(), r = add(); v = o === '<<' ? v << r : v >> r; } return v; }
+  function expr() { let v = shf(); while (['&', '|', '^'].includes(peek())) { const o = next(), r = shf(); v = o === '&' ? v & r : o === '|' ? v | r : v ^ r; } return v; }
+  const v = expr();
+  if (i < toks.length) throw new Error('Unexpected "' + toks[i] + '" in ' + src);
+  return v;
+}
+
+// Parse a source line into {label, op, args}
+function parseLine(raw) {
+  let line = stripComment(raw).replace(/\t/g, ' ');
+  const res = { label: null, op: null, rest: '' };
+  if (!line.trim()) return res;
+  let m = /^\s*([A-Za-z_?@.][A-Za-z0-9_?@.]*)\s*:(?!\s*\[)/.exec(line);
+  if (m && !/^\s*(ES|CS|SS|DS)\s*:/i.test(line)) { res.label = m[1].toUpperCase(); line = line.slice(m[0].length); }
+  m = /^\s*([A-Za-z_?@.][A-Za-z0-9_?@.]*)\s*(.*)$/.exec(line);
+  if (m) { res.op = m[1].toUpperCase(); res.rest = m[2].trim(); }
+  else if (line.trim()) throw new Error('Cannot parse: ' + line.trim());
+  return res;
+}
+
+// Expand DB/DW operand lists (strings, DUP)
+function dataItems(rest, ctx, width) {
+  const out = [];
+  for (const a of splitOperands(rest)) {
+    if (!a) continue;
+    const dm = /^(.+?)\s+DUP\s*\((.*)\)$/i.exec(a);
+    if (dm) {
+      const n = evalExpr(dm[1], ctx);
+      const inner = dataItems(dm[2], ctx, width);
+      for (let k = 0; k < n; k++) out.push(...inner);
+      continue;
+    }
+    if ((a[0] === "'" || a[0] === '"') && a[a.length - 1] === a[0] && (width === 1 || a.length > 4)) {
+      for (const ch of a.slice(1, -1)) out.push(ch.charCodeAt(0));
+      continue;
+    }
+    if (a === '?') { out.push(0); continue; }
+    out.push(evalExpr(a, ctx));
+  }
+  return out;
+}
+
+// ===== Intel 8085: opcode table, CPU, assembler, disassembler =====
+const R85 = ['B', 'C', 'D', 'E', 'H', 'L', 'M', 'A'];
+const RP85 = ['B', 'D', 'H', 'SP'];
+const RPP85 = ['B', 'D', 'H', 'PSW'];
+const CC85 = ['NZ', 'Z', 'NC', 'C', 'PO', 'PE', 'P', 'M'];
+const ALU85 = ['ADD', 'ADC', 'SUB', 'SBB', 'ANA', 'XRA', 'ORA', 'CMP'];
+const ALUI85 = ['ADI', 'ACI', 'SUI', 'SBI', 'ANI', 'XRI', 'ORI', 'CPI'];
+
+const T85 = (() => {
+  const T = new Array(256);
+  const d = (op, mn, args, len, t, t2) => { T[op] = { mn, args, len, t, t2: t2 || t }; };
+  for (let op = 0; op < 256; op++) T[op] = { mn: '*NOP', args: [], len: 1, t: 4, t2: 4, ill: true };
+  d(0x00, 'NOP', [], 1, 4);
+  for (let p = 0; p < 4; p++) {
+    d(0x01 + p * 16, 'LXI', [RP85[p], '#16'], 3, 10);
+    d(0x03 + p * 16, 'INX', [RP85[p]], 1, 6);
+    d(0x09 + p * 16, 'DAD', [RP85[p]], 1, 10);
+    d(0x0B + p * 16, 'DCX', [RP85[p]], 1, 6);
+    d(0xC1 + p * 16, 'POP', [RPP85[p]], 1, 10);
+    d(0xC5 + p * 16, 'PUSH', [RPP85[p]], 1, 12);
+  }
+  d(0x02, 'STAX', ['B'], 1, 7); d(0x12, 'STAX', ['D'], 1, 7);
+  d(0x0A, 'LDAX', ['B'], 1, 7); d(0x1A, 'LDAX', ['D'], 1, 7);
+  d(0x22, 'SHLD', ['#16'], 3, 16); d(0x2A, 'LHLD', ['#16'], 3, 16);
+  d(0x32, 'STA', ['#16'], 3, 13); d(0x3A, 'LDA', ['#16'], 3, 13);
+  for (let r = 0; r < 8; r++) {
+    const m = r === 6;
+    d(0x04 + r * 8, 'INR', [R85[r]], 1, m ? 10 : 4);
+    d(0x05 + r * 8, 'DCR', [R85[r]], 1, m ? 10 : 4);
+    d(0x06 + r * 8, 'MVI', [R85[r], '#8'], 2, m ? 10 : 7);
+    for (let s = 0; s < 8; s++) {
+      if (r === 6 && s === 6) continue;
+      d(0x40 + r * 8 + s, 'MOV', [R85[r], R85[s]], 1, (r === 6 || s === 6) ? 7 : 4);
+    }
+  }
+  for (let a = 0; a < 8; a++) {
+    for (let s = 0; s < 8; s++) d(0x80 + a * 8 + s, ALU85[a], [R85[s]], 1, s === 6 ? 7 : 4);
+    d(0xC6 + a * 8, ALUI85[a], ['#8'], 2, 7);
+    d(0xC0 + a * 8, 'R' + CC85[a], [], 1, 6, 12);
+    d(0xC2 + a * 8, 'J' + CC85[a], ['#16'], 3, 7, 10);
+    d(0xC4 + a * 8, 'C' + CC85[a], ['#16'], 3, 9, 18);
+    d(0xC7 + a * 8, 'RST', [String(a)], 1, 12);
+  }
+  d(0x76, 'HLT', [], 1, 5);
+  d(0x07, 'RLC', [], 1, 4); d(0x0F, 'RRC', [], 1, 4); d(0x17, 'RAL', [], 1, 4); d(0x1F, 'RAR', [], 1, 4);
+  d(0x20, 'RIM', [], 1, 4); d(0x30, 'SIM', [], 1, 4);
+  d(0x27, 'DAA', [], 1, 4); d(0x2F, 'CMA', [], 1, 4); d(0x37, 'STC', [], 1, 4); d(0x3F, 'CMC', [], 1, 4);
+  d(0xC3, 'JMP', ['#16'], 3, 10); d(0xC9, 'RET', [], 1, 10); d(0xCD, 'CALL', ['#16'], 3, 18);
+  d(0xD3, 'OUT', ['#8'], 2, 10); d(0xDB, 'IN', ['#8'], 2, 10);
+  d(0xE3, 'XTHL', [], 1, 16); d(0xE9, 'PCHL', [], 1, 6); d(0xEB, 'XCHG', [], 1, 4); d(0xF9, 'SPHL', [], 1, 6);
+  d(0xF3, 'DI', [], 1, 4); d(0xFB, 'EI', [], 1, 4);
+  return T;
+})();
+
+const PAR = (() => { const p = new Uint8Array(256); for (let i = 0; i < 256; i++) { let b = i, c = 0; while (b) { c += b & 1; b >>= 1; } p[i] = (c & 1) ? 0 : 1; } return p; })();
+
+class CPU8085 {
+  constructor(bus) { this.bus = bus; this.name = '8085'; this.reset(); }
+  reset() {
+    this.A = 0; this.B = 0; this.C = 0; this.D = 0; this.E = 0; this.H = 0; this.L = 0;
+    this.SP = 0xFFFF; this.PC = 0;
+    this.fS = 0; this.fZ = 0; this.fAC = 0; this.fP = 0; this.fCY = 0;
+    this.IE = 0; this.M55 = 1; this.M65 = 1; this.M75 = 1; this.I75 = 0; this.eiDelay = 0;
+    this.halted = false; this.cycles = 0; this.SOD = 0;
+    this.trapPending = 0; this.lastTrap = 0;
+  }
+  get F() { return (this.fS << 7) | (this.fZ << 6) | (this.fAC << 4) | (this.fP << 2) | 2 | this.fCY; }
+  set F(v) { this.fS = (v >> 7) & 1; this.fZ = (v >> 6) & 1; this.fAC = (v >> 4) & 1; this.fP = (v >> 2) & 1; this.fCY = v & 1; }
+  get BC() { return (this.B << 8) | this.C; } set BC(v) { this.B = (v >> 8) & 255; this.C = v & 255; }
+  get DE() { return (this.D << 8) | this.E; } set DE(v) { this.D = (v >> 8) & 255; this.E = v & 255; }
+  get HL() { return (this.H << 8) | this.L; } set HL(v) { this.H = (v >> 8) & 255; this.L = v & 255; }
+  get PSW() { return (this.A << 8) | this.F; } set PSW(v) { this.A = (v >> 8) & 255; this.F = v & 255; }
+  rd(a) { return this.bus.read(a & 0xFFFF); }
+  wr(a, v) { this.bus.write(a & 0xFFFF, v & 255); }
+  fetch() { const v = this.rd(this.PC); this.PC = (this.PC + 1) & 0xFFFF; return v; }
+  fetch16() { const l = this.fetch(); return l | (this.fetch() << 8); }
+  getR(r) { switch (r) { case 0: return this.B; case 1: return this.C; case 2: return this.D; case 3: return this.E; case 4: return this.H; case 5: return this.L; case 6: return this.rd(this.HL); default: return this.A; } }
+  setR(r, v) { v &= 255; switch (r) { case 0: this.B = v; break; case 1: this.C = v; break; case 2: this.D = v; break; case 3: this.E = v; break; case 4: this.H = v; break; case 5: this.L = v; break; case 6: this.wr(this.HL, v); break; default: this.A = v; } }
+  getRP(p) { return [this.BC, this.DE, this.HL, this.SP][p]; }
+  setRP(p, v) { v &= 0xFFFF; if (p === 0) this.BC = v; else if (p === 1) this.DE = v; else if (p === 2) this.HL = v; else this.SP = v; }
+  push(v) { this.SP = (this.SP - 1) & 0xFFFF; this.wr(this.SP, v >> 8); this.SP = (this.SP - 1) & 0xFFFF; this.wr(this.SP, v); }
+  pop() { const l = this.rd(this.SP); this.SP = (this.SP + 1) & 0xFFFF; const h = this.rd(this.SP); this.SP = (this.SP + 1) & 0xFFFF; return (h << 8) | l; }
+  szp(v) { this.fS = (v >> 7) & 1; this.fZ = v === 0 ? 1 : 0; this.fP = PAR[v]; }
+  cond(c) { switch (c) { case 0: return !this.fZ; case 1: return !!this.fZ; case 2: return !this.fCY; case 3: return !!this.fCY; case 4: return !this.fP; case 5: return !!this.fP; case 6: return !this.fS; default: return !!this.fS; } }
+  alu(op, b) {
+    const a = this.A; let r;
+    switch (op) {
+      case 0: case 1: { const c = op === 1 ? this.fCY : 0; r = a + b + c; this.fAC = ((a & 15) + (b & 15) + c) > 15 ? 1 : 0; this.fCY = r > 255 ? 1 : 0; r &= 255; this.A = r; break; }
+      case 2: case 3: case 7: { const c = op === 3 ? this.fCY : 0; r = a - b - c; this.fAC = ((a & 15) - (b & 15) - c) >= 0 ? 1 : 0; this.fCY = r < 0 ? 1 : 0; r &= 255; if (op !== 7) this.A = r; break; }
+      case 4: r = a & b; this.fCY = 0; this.fAC = 1; this.A = r; break;
+      case 5: r = a ^ b; this.fCY = 0; this.fAC = 0; this.A = r; break;
+      case 6: r = a | b; this.fCY = 0; this.fAC = 0; this.A = r; break;
+    }
+    this.szp(r);
+  }
+  // interrupt lines: set by machine before step
+  // this.lines = {trap, r75edge, r65, r55, intr, intrVector()}
+  checkInterrupts(lines) {
+    if (lines.trap && !this.lastTrap) this.trapPending = 1;
+    this.lastTrap = lines.trap;
+    if (lines.r75) { this.I75 = 1; lines.r75 = 0; }
+    if (this.trapPending) { this.trapPending = 0; return this.doInt(0x24, 0); }
+    if (!this.IE || this.eiDelay) return 0;
+    if (this.I75 && !this.M75) { this.I75 = 0; return this.doInt(0x3C, 1); }
+    if (lines.r65 && !this.M65) return this.doInt(0x34, 1);
+    if (lines.r55 && !this.M55) return this.doInt(0x2C, 1);
+    if (lines.intr && lines.inta) {
+      const op = lines.inta(); // returns {op, addr}
+      if (op) { this.IE = 0; this.halted = false; this.push(this.PC); this.PC = op.addr; return 18; }
+    }
+    return 0;
+  }
+  doInt(vec, dis) { this.halted = false; if (dis) this.IE = 0; this.push(this.PC); this.PC = vec; return 12; }
+  pendingBits(lines) { return (this.I75 << 6) | ((lines.r65 ? 1 : 0) << 5) | ((lines.r55 ? 1 : 0) << 4); }
+  step(lines) {
+    if (this.eiDelay) this.eiDelay--;
+    if (this.halted) { this.cycles += 4; return 4; }
+    const pc0 = this.PC;
+    const op = this.fetch(), info = T85[op];
+    let t = info.t;
+    if (op >= 0x40 && op < 0x80) {
+      if (op === 0x76) { this.halted = true; this.cycles += 5; return 5; }
+      this.setR((op >> 3) & 7, this.getR(op & 7));
+    } else if (op >= 0x80 && op < 0xC0) {
+      this.alu((op >> 3) & 7, this.getR(op & 7));
+    } else {
+      const r = (op >> 3) & 7, p = (op >> 4) & 3;
+      switch (op & 0xC7) {
+        case 0x04: { const v = (this.getR(r) + 1) & 255; this.fAC = (v & 15) === 0 ? 1 : 0; this.setR(r, v); this.szp(v); break; }
+        case 0x05: { const o = this.getR(r), v = (o - 1) & 255; this.fAC = (o & 15) !== 0 ? 1 : 0; this.setR(r, v); this.szp(v); break; }
+        case 0x06: this.setR(r, this.fetch()); break;
+        case 0xC6: this.alu(r, this.fetch()); break;
+        case 0xC0: if (this.cond(r)) { this.PC = this.pop(); t = info.t2; } break;
+        case 0xC2: { const a = this.fetch16(); if (this.cond(r)) { this.PC = a; t = info.t2; } break; }
+        case 0xC4: { const a = this.fetch16(); if (this.cond(r)) { this.push(this.PC); this.PC = a; t = info.t2; } break; }
+        case 0xC7: this.push(this.PC); this.PC = r * 8; break;
+        default:
+          switch (op) {
+            case 0x00: break;
+            case 0x01: case 0x11: case 0x21: case 0x31: this.setRP(p, this.fetch16()); break;
+            case 0x03: case 0x13: case 0x23: case 0x33: this.setRP(p, this.getRP(p) + 1); break;
+            case 0x0B: case 0x1B: case 0x2B: case 0x3B: this.setRP(p, this.getRP(p) - 1); break;
+            case 0x09: case 0x19: case 0x29: case 0x39: { const v = this.HL + this.getRP(p); this.fCY = v > 0xFFFF ? 1 : 0; this.HL = v & 0xFFFF; break; }
+            case 0x02: this.wr(this.BC, this.A); break;
+            case 0x12: this.wr(this.DE, this.A); break;
+            case 0x0A: this.A = this.rd(this.BC); break;
+            case 0x1A: this.A = this.rd(this.DE); break;
+            case 0x22: { const a = this.fetch16(); this.wr(a, this.L); this.wr(a + 1, this.H); break; }
+            case 0x2A: { const a = this.fetch16(); this.L = this.rd(a); this.H = this.rd(a + 1); break; }
+            case 0x32: this.wr(this.fetch16(), this.A); break;
+            case 0x3A: this.A = this.rd(this.fetch16()); break;
+            case 0x07: this.fCY = this.A >> 7; this.A = ((this.A << 1) | this.fCY) & 255; break;
+            case 0x0F: this.fCY = this.A & 1; this.A = (this.A >> 1) | (this.fCY << 7); break;
+            case 0x17: { const c = this.fCY; this.fCY = this.A >> 7; this.A = ((this.A << 1) | c) & 255; break; }
+            case 0x1F: { const c = this.fCY; this.fCY = this.A & 1; this.A = (this.A >> 1) | (c << 7); break; }
+            case 0x20: this.A = (this.SID ? 0x80 : 0) | this.pendingBits(lines || {}) | (this.IE << 3) | (this.M75 << 2) | (this.M65 << 1) | this.M55; break;
+            case 0x30: { const a = this.A; if (a & 8) { this.M55 = a & 1; this.M65 = (a >> 1) & 1; this.M75 = (a >> 2) & 1; } if (a & 16) this.I75 = 0; if (a & 0x40) this.SOD = a >> 7; break; }
+            case 0x27: {
+              let a = this.A, cor = 0, cy = this.fCY;
+              if ((a & 15) > 9 || this.fAC) cor = 6;
+              if (a > 0x99 || cy) { cor |= 0x60; cy = 1; }
+              this.fAC = ((a & 15) + (cor & 15)) > 15 ? 1 : 0;
+              a = (a + cor) & 255; this.A = a; this.fCY = cy; this.szp(a); break;
+            }
+            case 0x2F: this.A ^= 255; break;
+            case 0x37: this.fCY = 1; break;
+            case 0x3F: this.fCY ^= 1; break;
+            case 0xC3: this.PC = this.fetch16(); break;
+            case 0xC9: this.PC = this.pop(); break;
+            case 0xCD: { const a = this.fetch16(); this.push(this.PC); this.PC = a; break; }
+            case 0xC1: case 0xD1: case 0xE1: this.setRP(p, this.pop()); break;
+            case 0xF1: this.PSW = this.pop(); break;
+            case 0xC5: case 0xD5: case 0xE5: this.push(this.getRP(p)); break;
+            case 0xF5: this.push(this.PSW); break;
+            case 0xD3: this.bus.out(this.fetch(), this.A); break;
+            case 0xDB: this.A = this.bus.inp(this.fetch()) & 255; break;
+            case 0xE3: { const l = this.rd(this.SP), h = this.rd(this.SP + 1); this.wr(this.SP, this.L); this.wr(this.SP + 1, this.H); this.L = l; this.H = h; break; }
+            case 0xE9: this.PC = this.HL; break;
+            case 0xEB: { const t1 = this.HL; this.HL = this.DE; this.DE = t1; break; }
+            case 0xF9: this.SP = this.HL; break;
+            case 0xF3: this.IE = 0; break;
+            case 0xFB: this.IE = 1; this.eiDelay = 1; break;
+            default: this.illegal = pc0; break; // undocumented: treat as NOP
+          }
+      }
+    }
+    this.cycles += t;
+    return t;
+  }
+  regsList() {
+    return [['A', this.A, 2], ['F', this.F, 2], ['B', this.B, 2], ['C', this.C, 2], ['D', this.D, 2], ['E', this.E, 2], ['H', this.H, 2], ['L', this.L, 2], ['SP', this.SP, 4], ['PC', this.PC, 4]];
+  }
+  flagsList() { return [['S', this.fS], ['Z', this.fZ], ['AC', this.fAC], ['P', this.fP], ['CY', this.fCY], ['IE', this.IE]]; }
+  getPC() { return this.PC; }
+}
+
+// ---------- disassembler ----------
+function dis8085(read, addr) {
+  const op = read(addr), info = T85[op];
+  const H = (v, n) => { const s = hex(v, n); return (/^[A-F]/.test(s) ? '0' : '') + s + 'H'; };
+  const bytes = [op];
+  let args = info.args.map(a => {
+    if (a === '#8') { const v = read(addr + 1); bytes.push(v); return H(v, 2); }
+    if (a === '#16') { const l = read(addr + 1), h = read(addr + 2); bytes.push(l, h); return H((h << 8) | l, 4); }
+    return a;
+  });
+  return { len: info.len, bytes, text: (info.ill ? 'DB ' + H(op, 2) + ' ; undocumented' : (info.mn + (args.length ? ' ' + args.join(',') : ''))) };
+}
+
+// ---------- assembler ----------
+const ASM85_INDEX = (() => {
+  const idx = {};
+  T85.forEach((e, op) => { if (e.ill || !e.mn) return; (idx[e.mn] = idx[e.mn] || []).push({ op, args: e.args, len: e.len }); });
+  return idx;
+})();
+
+function assemble8085(src, opts = {}) {
+  const lines = src.split(/\r?\n/);
+  const symbols = {};
+  const errors = [];
+  let out, listing, mem;
+  const isReg = s => /^(A|B|C|D|E|H|L|M|SP|PSW)$/i.test(s);
+  for (let pass = 1; pass <= 2; pass++) {
+    let pc = opts.org ?? 0x8000;
+    out = []; listing = [];
+    for (let ln = 0; ln < lines.length; ln++) {
+      const raw = lines[ln];
+      const entry = { line: ln, addr: pc, bytes: [], src: raw };
+      try {
+        const P = parseLine(raw);
+        let { label, op, rest } = P;
+        // "NAME EQU x" / "NAME DB" without colon
+        if (op && rest) {
+          const m = /^(EQU|DB|DW|DS|SET|=)\b\s*(.*)$/i.exec(rest);
+          if (m && !['ORG', 'END', 'DB', 'DW', 'DS', 'EQU', 'SET'].includes(op)) { label = op; op = m[1].toUpperCase(); rest = m[2]; }
+        }
+        const ctx = { pc, pass, sym: n => symbols[n] };
+        if (label && op !== 'EQU' && op !== 'SET' && op !== '=') {
+          if (pass === 1 && symbols[label] !== undefined) throw new Error('Duplicate label ' + label);
+          symbols[label] = pc;
+        }
+        if (!op) { if (label) listing.push(entry); continue; }
+        if (op === 'EQU' || op === 'SET' || op === '=') { if (!label) throw new Error('EQU needs a name'); symbols[label] = evalExpr(rest, ctx) & 0xFFFF; entry.equ = symbols[label]; listing.push(entry); continue; }
+        if (op === 'ORG') { pc = evalExpr(rest, ctx) & 0xFFFF; entry.addr = pc; listing.push(entry); continue; }
+        if (op === 'END') { listing.push(entry); break; }
+        if (op === 'DB') { const it = dataItems(rest, ctx, 1); entry.bytes = it.map(v => v & 255); }
+        else if (op === 'DW') { const it = dataItems(rest, ctx, 2); it.forEach(v => entry.bytes.push(v & 255, (v >> 8) & 255)); }
+        else if (op === 'DS') { const n = evalExpr(rest, ctx); entry.bytes = new Array(n).fill(0); entry.ds = true; }
+        else {
+          const cands = ASM85_INDEX[op];
+          if (!cands) throw new Error('Unknown instruction: ' + op);
+          const ops = rest ? splitOperands(rest) : [];
+          let hit = null;
+          for (const c of cands) {
+            if (c.args.length !== ops.length) continue;
+            let ok = true;
+            for (let k = 0; k < ops.length; k++) {
+              const a = c.args[k], o = ops[k].toUpperCase();
+              if (a[0] === '#') { if (isReg(o)) { ok = false; break; } }
+              else if (a !== o) { ok = false; break; }
+            }
+            if (ok) { hit = c; break; }
+          }
+          if (!hit) {
+            const n = cands[0].args.length;
+            if (!cands.some(c => c.args.length === ops.length)) throw new Error(op + ' takes ' + (n === 0 ? 'no operands' : n + ' operand' + (n > 1 ? 's' : '')) + (n ? ' (' + cands[0].args.map(a => a === '#16' ? '16-bit value' : a === '#8' ? '8-bit value' : 'register').join(', ') + ')' : ''));
+            const forms = []; for (let k = 0; k < n; k++) { const set = [...new Set(cands.map(c => c.args[k]))].map(a => a === '#16' ? '16-bit value' : a === '#8' ? '8-bit value' : a); forms.push(set.join('/')); }
+            throw new Error('Invalid operands "' + rest + '" for ' + op + ' — allowed: ' + op + ' ' + forms.join(' , '));
+          }
+          entry.bytes.push(hit.op);
+          hit.args.forEach((a, k) => {
+            if (a === '#8') { const v = evalExpr(ops[k], ctx); if (pass === 2 && (v > 255 || v < -128)) throw new Error('Value out of 8-bit range: ' + ops[k]); entry.bytes.push(v & 255); }
+            if (a === '#16') { const v = evalExpr(ops[k], ctx); entry.bytes.push(v & 255, (v >> 8) & 255); }
+          });
+        }
+        pc = (pc + entry.bytes.length) & 0xFFFF;
+        listing.push(entry);
+        if (!entry.ds) out.push(entry);
+      } catch (e) {
+        if (pass === 2 || !/Undefined/.test(e.message)) {
+          if (!errors.some(x => x.line === ln)) errors.push({ line: ln, msg: e.message });
+        }
+        listing.push(entry);
+      }
+    }
+    if (errors.length) break;
+  }
+  return { ok: errors.length === 0, errors, listing, chunks: out, symbols };
+}
+
+// ===== Intel 8086 CPU (real mode) =====
+const R16N = ['AX', 'CX', 'DX', 'BX', 'SP', 'BP', 'SI', 'DI'];
+const R8N = ['AL', 'CL', 'DL', 'BL', 'AH', 'CH', 'DH', 'BH'];
+const SRN = ['ES', 'CS', 'SS', 'DS'];
+
+class CPU8086 {
+  constructor(bus) { this.bus = bus; this.name = '8086'; this.reset(); }
+  reset() {
+    this.r = new Uint16Array(8); this.s = new Uint16Array(4);
+    this.IP = 0x0400; this.s[1] = 0; this.r[4] = 0xFFFE;
+    this.CF = 0; this.PF = 0; this.AF = 0; this.ZF = 0; this.SF = 0; this.TF = 0; this.IF = 0; this.DF = 0; this.OF = 0;
+    this.halted = false; this.cycles = 0; this.inhibit = 0; this.lastNmi = 0;
+  }
+  get flags() { return 0xF002 | this.CF | (this.PF << 2) | (this.AF << 4) | (this.ZF << 6) | (this.SF << 7) | (this.TF << 8) | (this.IF << 9) | (this.DF << 10) | (this.OF << 11); }
+  set flags(v) { this.CF = v & 1; this.PF = (v >> 2) & 1; this.AF = (v >> 4) & 1; this.ZF = (v >> 6) & 1; this.SF = (v >> 7) & 1; this.TF = (v >> 8) & 1; this.IF = (v >> 9) & 1; this.DF = (v >> 10) & 1; this.OF = (v >> 11) & 1; }
+  getR8(i) { return i < 4 ? this.r[i] & 255 : this.r[i - 4] >> 8; }
+  setR8(i, v) { v &= 255; if (i < 4) this.r[i] = (this.r[i] & 0xFF00) | v; else this.r[i - 4] = (this.r[i - 4] & 0xFF) | (v << 8); }
+  phys(seg, off) { return ((this.s[seg] << 4) + (off & 0xFFFF)) & 0xFFFFF; }
+  rd8(seg, off) { return this.bus.read(this.phys(seg, off)); }
+  rd16(seg, off) { return this.rd8(seg, off) | (this.rd8(seg, (off + 1) & 0xFFFF) << 8); }
+  wr8(seg, off, v) { this.bus.write(this.phys(seg, off), v & 255); }
+  wr16(seg, off, v) { this.wr8(seg, off, v); this.wr8(seg, (off + 1) & 0xFFFF, v >> 8); }
+  f8() { const v = this.rd8(1, this.IP); this.IP = (this.IP + 1) & 0xFFFF; return v; }
+  f16() { const l = this.f8(); return l | (this.f8() << 8); }
+  fs8() { const v = this.f8(); return v & 0x80 ? v - 256 : v; }
+  push(v) { this.r[4] -= 2; this.wr16(2, this.r[4], v); }
+  pop() { const v = this.rd16(2, this.r[4]); this.r[4] += 2; return v; }
+  modrm() {
+    const m = this.f8(); this.mod = m >> 6; this.reg = (m >> 3) & 7; this.rm = m & 7;
+    if (this.mod === 3) { this.isReg = true; return; }
+    this.isReg = false;
+    const r = this.r; let off = 0, seg = 3;
+    switch (this.rm) {
+      case 0: off = r[3] + r[6]; this.c += 7; break;
+      case 1: off = r[3] + r[7]; this.c += 8; break;
+      case 2: off = r[5] + r[6]; seg = 2; this.c += 8; break;
+      case 3: off = r[5] + r[7]; seg = 2; this.c += 7; break;
+      case 4: off = r[6]; this.c += 5; break;
+      case 5: off = r[7]; this.c += 5; break;
+      case 6: if (this.mod === 0) { off = this.f16(); this.c += 6; } else { off = r[5]; seg = 2; this.c += 5; } break;
+      case 7: off = r[3]; this.c += 5; break;
+    }
+    if (this.mod === 1) { off += this.fs8(); this.c += 4; } else if (this.mod === 2) { off += this.f16(); this.c += 4; }
+    this.eaOff = off & 0xFFFF; this.eaSeg = this.seg >= 0 ? this.seg : seg;
+  }
+  getRM(w) { if (this.isReg) return w ? this.r[this.rm] : this.getR8(this.rm); return w ? this.rd16(this.eaSeg, this.eaOff) : this.rd8(this.eaSeg, this.eaOff); }
+  setRM(w, v) { if (this.isReg) { if (w) this.r[this.rm] = v; else this.setR8(this.rm, v); return; } if (w) this.wr16(this.eaSeg, this.eaOff, v); else this.wr8(this.eaSeg, this.eaOff, v); }
+  getReg(w) { return w ? this.r[this.reg] : this.getR8(this.reg); }
+  setReg(w, v) { if (w) this.r[this.reg] = v; else this.setR8(this.reg, v); }
+  szp(v, w) { const m = w ? 0xFFFF : 0xFF; v &= m; this.ZF = v === 0 ? 1 : 0; this.SF = (v >> (w ? 15 : 7)) & 1; this.PF = PAR[v & 255]; }
+  alu(op, a, b, w) {
+    const mask = w ? 0xFFFF : 0xFF, sign = w ? 0x8000 : 0x80; let res;
+    switch (op) {
+      case 0: case 2: { const c = op === 2 ? this.CF : 0; res = a + b + c; this.CF = res > mask ? 1 : 0; res &= mask; this.OF = ((a ^ res) & (b ^ res) & sign) ? 1 : 0; this.AF = ((a ^ b ^ res) & 0x10) ? 1 : 0; break; }
+      case 3: case 5: case 7: { const c = op === 3 ? this.CF : 0; res = a - b - c; this.CF = res < 0 ? 1 : 0; res &= mask; this.OF = ((a ^ b) & (a ^ res) & sign) ? 1 : 0; this.AF = ((a ^ b ^ res) & 0x10) ? 1 : 0; break; }
+      case 1: res = a | b; this.CF = this.OF = this.AF = 0; break;
+      case 4: res = a & b; this.CF = this.OF = this.AF = 0; break;
+      case 6: res = a ^ b; this.CF = this.OF = this.AF = 0; break;
+    }
+    this.szp(res, w); return res;
+  }
+  incdec(v, w, dec) { const cf = this.CF; const r = this.alu(dec ? 5 : 0, v, 1, w); this.CF = cf; return r; }
+  shift(op, v, cnt, w) {
+    if (cnt === 0) return v;
+    const bits = w ? 16 : 8, mask = w ? 0xFFFF : 0xFF, top = bits - 1; const orig = v;
+    for (let i = 0; i < cnt; i++) {
+      switch (op) {
+        case 0: this.CF = (v >> top) & 1; v = ((v << 1) | this.CF) & mask; break;
+        case 1: this.CF = v & 1; v = (v >> 1) | (this.CF << top); break;
+        case 2: { const c = (v >> top) & 1; v = ((v << 1) | this.CF) & mask; this.CF = c; break; }
+        case 3: { const c = v & 1; v = (v >> 1) | (this.CF << top); this.CF = c; break; }
+        case 4: case 6: this.CF = (v >> top) & 1; v = (v << 1) & mask; break;
+        case 5: this.CF = v & 1; v >>= 1; break;
+        case 7: this.CF = v & 1; v = (v >> 1) | (v & (1 << top)); break;
+      }
+    }
+    const msb = (v >> top) & 1, nmsb = (v >> (top - 1)) & 1;
+    switch (op) {
+      case 0: case 2: case 4: case 6: this.OF = msb ^ this.CF; break;
+      case 1: case 3: this.OF = msb ^ nmsb; break;
+      case 5: this.OF = (orig >> top) & 1; break;
+      case 7: this.OF = 0; break;
+    }
+    if (op >= 4) this.szp(v, w);
+    return v;
+  }
+  cond(c) {
+    let r;
+    switch (c >> 1) {
+      case 0: r = this.OF; break; case 1: r = this.CF; break; case 2: r = this.ZF; break; case 3: r = this.CF | this.ZF; break;
+      case 4: r = this.SF; break; case 5: r = this.PF; break; case 6: r = this.SF ^ this.OF; break; case 7: r = (this.SF ^ this.OF) | this.ZF; break;
+    }
+    return (c & 1) ? !r : !!r;
+  }
+  intr(n) {
+    this.push(this.flags); this.IF = 0; this.TF = 0; this.push(this.s[1]); this.push(this.IP);
+    const b = n * 4, rd = a => this.bus.read(a);
+    this.IP = rd(b) | (rd(b + 1) << 8); this.s[1] = rd(b + 2) | (rd(b + 3) << 8); this.halted = false;
+    return 51;
+  }
+  checkInterrupts(lines) {
+    if (!lines) return 0;
+    if (lines.nmi && !this.lastNmi) { this.lastNmi = 1; return this.intr(2); }
+    this.lastNmi = lines.nmi ? 1 : 0;
+    if (this.IF && !this.inhibit && lines.intr) { const v = lines.inta(); if (v !== null && v !== undefined) return this.intr(v & 255); }
+    return 0;
+  }
+  divErr() { return this.intr(0); }
+  step(lines) {
+    if (this.inhibit) this.inhibit--;
+    if (this.halted) { this.cycles += 2; return 2; }
+    const tf = this.TF;
+    this.c = 0; this.seg = -1; let rep = 0;
+    this.startIP = this.IP;
+    let op;
+    for (;;) {
+      op = this.f8();
+      if (op === 0x26 || op === 0x2E || op === 0x36 || op === 0x3E) { this.seg = (op >> 3) & 3; this.c += 2; continue; }
+      if (op === 0xF2 || op === 0xF3) { rep = op; this.c += 2; continue; }
+      if (op === 0xF0) { this.c += 2; continue; }
+      break;
+    }
+    const r = this.r, s = this.s;
+    const w = op & 1;
+    if (op < 0x40 && (op & 7) < 6) {
+      const a = (op >> 3) & 7;
+      switch (op & 7) {
+        case 0: case 1: { this.modrm(); const v = this.alu(a, this.getRM(w), this.getReg(w), w); if (a !== 7) this.setRM(w, v); this.c += this.isReg ? 3 : 16; break; }
+        case 2: case 3: { this.modrm(); const v = this.alu(a, this.getReg(w), this.getRM(w), w); if (a !== 7) this.setReg(w, v); this.c += this.isReg ? 3 : 9; break; }
+        case 4: { const v = this.alu(a, r[0] & 255, this.f8(), 0); if (a !== 7) this.setR8(0, v); this.c += 4; break; }
+        case 5: { const v = this.alu(a, r[0], this.f16(), 1); if (a !== 7) r[0] = v; this.c += 4; break; }
+      }
+    } else switch (op) {
+      case 0x06: case 0x0E: case 0x16: case 0x1E: this.push(s[(op >> 3) & 3]); this.c += 10; break;
+      case 0x07: case 0x17: case 0x1F: s[(op >> 3) & 3] = this.pop(); this.c += 8; if (op === 0x17) this.inhibit = 1; break;
+      case 0x0F: s[1] = this.pop(); this.c += 8; break;
+      case 0x27: case 0x2F: {
+        let al = r[0] & 255; const ocf = this.CF, oal = al, sub = op === 0x2F;
+        if ((al & 15) > 9 || this.AF) { const t = sub ? al - 6 : al + 6; this.CF = ocf | (t < 0 || t > 255 ? 1 : 0); al = t & 255; this.AF = 1; } else this.AF = 0;
+        if (oal > 0x99 || ocf) { al = (sub ? al - 0x60 : al + 0x60) & 255; this.CF = 1; } else this.CF = 0;
+        this.setR8(0, al); this.szp(al, 0); this.c += 4; break;
+      }
+      case 0x37: case 0x3F: {
+        let al = r[0] & 255, ah = r[0] >> 8;
+        if ((al & 15) > 9 || this.AF) { if (op === 0x37) { al += 6; ah++; } else { al -= 6; ah--; } this.AF = this.CF = 1; } else this.AF = this.CF = 0;
+        r[0] = ((ah & 255) << 8) | (al & 15); this.c += 8; break;
+      }
+      default:
+        if (op >= 0x40 && op <= 0x4F) { r[op & 7] = this.incdec(r[op & 7], 1, op >= 0x48); this.c += 3; break; }
+        if (op >= 0x50 && op <= 0x57) { const v = op === 0x54 ? r[4] - 2 : r[op & 7]; this.push(v); this.c += 11; break; }
+        if (op >= 0x58 && op <= 0x5F) { r[op & 7] = this.pop(); this.c += 8; break; }
+        if ((op >= 0x70 && op <= 0x7F) || (op >= 0x60 && op <= 0x6F)) { const d = this.fs8(); if (this.cond(op & 15)) { this.IP = (this.IP + d) & 0xFFFF; this.c += 16; } else this.c += 4; break; }
+        if (op >= 0x91 && op <= 0x97) { const t = r[0]; r[0] = r[op & 7]; r[op & 7] = t; this.c += 3; break; }
+        if (op >= 0xB0 && op <= 0xB7) { this.setR8(op & 7, this.f8()); this.c += 4; break; }
+        if (op >= 0xB8 && op <= 0xBF) { r[op & 7] = this.f16(); this.c += 4; break; }
+        if (op >= 0xD8 && op <= 0xDF) { this.modrm(); this.c += 2; break; } // ESC
+        this.exec2(op, rep);
+    }
+    this.cycles += this.c;
+    if (tf && this.TF) { this.c += this.intr(1); }
+    return this.c;
+  }
+  strOp(op, rep) {
+    const r = this.r, w = op & 1, d = (this.DF ? -1 : 1) * (w ? 2 : 1);
+    const srcSeg = this.seg >= 0 ? this.seg : 3;
+    if (rep && r[1] === 0) { this.c += 9; return; }
+    let cmp = false;
+    switch (op & 0xFE) {
+      case 0xA4: { const v = w ? this.rd16(srcSeg, r[6]) : this.rd8(srcSeg, r[6]); if (w) this.wr16(0, r[7], v); else this.wr8(0, r[7], v); r[6] += d; r[7] += d; this.c += 17; break; }
+      case 0xA6: { const a = w ? this.rd16(srcSeg, r[6]) : this.rd8(srcSeg, r[6]); const b = w ? this.rd16(0, r[7]) : this.rd8(0, r[7]); this.alu(7, a, b, w); r[6] += d; r[7] += d; cmp = true; this.c += 22; break; }
+      case 0xAA: if (w) this.wr16(0, r[7], r[0]); else this.wr8(0, r[7], r[0]); r[7] += d; this.c += 10; break;
+      case 0xAC: if (w) r[0] = this.rd16(srcSeg, r[6]); else this.setR8(0, this.rd8(srcSeg, r[6])); r[6] += d; this.c += 12; break;
+      case 0xAE: { const b = w ? this.rd16(0, r[7]) : this.rd8(0, r[7]); this.alu(7, w ? r[0] : r[0] & 255, b, w); r[7] += d; cmp = true; this.c += 15; break; }
+    }
+    if (rep) {
+      r[1]--;
+      let more = r[1] !== 0;
+      if (cmp && ((rep === 0xF3 && !this.ZF) || (rep === 0xF2 && this.ZF))) more = false;
+      if (more) this.IP = this.startIP;
+    }
+  }
+  exec2(op, rep) {
+    const r = this.r, s = this.s, w = op & 1;
+    switch (op) {
+      case 0x80: case 0x81: case 0x82: case 0x83: {
+        this.modrm(); const a = this.reg; const x = this.getRM(w);
+        let imm = op === 0x81 ? this.f16() : this.f8();
+        if (op === 0x83) imm = (imm & 0x80 ? imm | 0xFF00 : imm);
+        const v = this.alu(a, x, imm, w); if (a !== 7) this.setRM(w, v); this.c += this.isReg ? 4 : 17; break;
+      }
+      case 0x84: case 0x85: this.modrm(); this.alu(4, this.getRM(w), this.getReg(w), w); this.c += this.isReg ? 3 : 9; break;
+      case 0x86: case 0x87: { this.modrm(); const a = this.getRM(w), b = this.getReg(w); this.setRM(w, b); this.setReg(w, a); this.c += this.isReg ? 4 : 17; break; }
+      case 0x88: case 0x89: this.modrm(); this.setRM(w, this.getReg(w)); this.c += this.isReg ? 2 : 9; break;
+      case 0x8A: case 0x8B: this.modrm(); this.setReg(w, this.getRM(w)); this.c += this.isReg ? 2 : 8; break;
+      case 0x8C: this.modrm(); this.setRM(1, s[this.reg & 3]); this.c += this.isReg ? 2 : 9; break;
+      case 0x8D: this.modrm(); r[this.reg] = this.eaOff; this.c += 2; break;
+      case 0x8E: this.modrm(); s[this.reg & 3] = this.getRM(1); if ((this.reg & 3) === 2) this.inhibit = 1; this.c += this.isReg ? 2 : 8; break;
+      case 0x8F: this.modrm(); this.setRM(1, this.pop()); this.c += 17; break;
+      case 0x90: this.c += 3; break;
+      case 0x98: r[0] = (r[0] & 0x80) ? (r[0] | 0xFF00) : (r[0] & 0xFF); this.c += 2; break;
+      case 0x99: r[2] = (r[0] & 0x8000) ? 0xFFFF : 0; this.c += 5; break;
+      case 0x9A: { const o = this.f16(), sg = this.f16(); this.push(s[1]); this.push(this.IP); s[1] = sg; this.IP = o; this.c += 28; break; }
+      case 0x9B: this.c += 3; break;
+      case 0x9C: this.push(this.flags); this.c += 10; break;
+      case 0x9D: this.flags = this.pop(); this.c += 8; break;
+      case 0x9E: { const ah = r[0] >> 8; this.CF = ah & 1; this.PF = (ah >> 2) & 1; this.AF = (ah >> 4) & 1; this.ZF = (ah >> 6) & 1; this.SF = (ah >> 7) & 1; this.c += 4; break; }
+      case 0x9F: this.setR8(4, this.flags & 0xFF); this.c += 4; break;
+      case 0xA0: case 0xA1: { const o = this.f16(), sg = this.seg >= 0 ? this.seg : 3; if (w) r[0] = this.rd16(sg, o); else this.setR8(0, this.rd8(sg, o)); this.c += 10; break; }
+      case 0xA2: case 0xA3: { const o = this.f16(), sg = this.seg >= 0 ? this.seg : 3; if (w) this.wr16(sg, o, r[0]); else this.wr8(sg, o, r[0]); this.c += 10; break; }
+      case 0xA4: case 0xA5: case 0xA6: case 0xA7: case 0xAA: case 0xAB: case 0xAC: case 0xAD: case 0xAE: case 0xAF: this.strOp(op, rep); break;
+      case 0xA8: this.alu(4, r[0] & 255, this.f8(), 0); this.c += 4; break;
+      case 0xA9: this.alu(4, r[0], this.f16(), 1); this.c += 4; break;
+      case 0xC2: { const n = this.f16(); this.IP = this.pop(); r[4] += n; this.c += 20; break; }
+      case 0xC3: this.IP = this.pop(); this.c += 16; break;
+      case 0xC4: case 0xC5: this.modrm(); r[this.reg] = this.rd16(this.eaSeg, this.eaOff); s[op === 0xC4 ? 0 : 3] = this.rd16(this.eaSeg, (this.eaOff + 2) & 0xFFFF); this.c += 16; break;
+      case 0xC6: case 0xC7: this.modrm(); this.setRM(w, w ? this.f16() : this.f8()); this.c += this.isReg ? 4 : 10; break;
+      case 0xCA: { const n = this.f16(); this.IP = this.pop(); s[1] = this.pop(); r[4] += n; this.c += 25; break; }
+      case 0xCB: this.IP = this.pop(); s[1] = this.pop(); this.c += 26; break;
+      case 0xCC: this.c += this.intr(3) + 1; break;
+      case 0xCD: { const n = this.f8(); this.c += this.intr(n); break; }
+      case 0xCE: if (this.OF) this.c += this.intr(4); else this.c += 4; break;
+      case 0xCF: this.IP = this.pop(); s[1] = this.pop(); this.flags = this.pop(); this.c += 24; break;
+      case 0xD0: case 0xD1: case 0xD2: case 0xD3: {
+        this.modrm(); const cnt = op >= 0xD2 ? r[1] & 255 : 1;
+        this.setRM(w, this.shift(this.reg, this.getRM(w), cnt, w)); this.c += (this.isReg ? 2 : 15) + (op >= 0xD2 ? 4 * cnt + 6 : 0); break;
+      }
+      case 0xD4: { const b = this.f8(); if (b === 0) { this.c += this.divErr(); break; } const al = r[0] & 255; r[0] = (Math.floor(al / b) << 8) | (al % b); this.szp(r[0] & 255, 0); this.c += 83; break; }
+      case 0xD5: { const b = this.f8(); const al = ((r[0] >> 8) * b + (r[0] & 255)) & 255; r[0] = al; this.szp(al, 0); this.c += 60; break; }
+      case 0xD6: this.setR8(0, this.CF ? 0xFF : 0); this.c += 3; break;
+      case 0xD7: { const sg = this.seg >= 0 ? this.seg : 3; this.setR8(0, this.rd8(sg, (r[3] + (r[0] & 255)) & 0xFFFF)); this.c += 11; break; }
+      case 0xE0: case 0xE1: case 0xE2: {
+        const d = this.fs8(); r[1]--;
+        let j = r[1] !== 0; if (op === 0xE1) j = j && this.ZF; if (op === 0xE0) j = j && !this.ZF;
+        if (j) { this.IP = (this.IP + d) & 0xFFFF; this.c += 17; } else this.c += 5; break;
+      }
+      case 0xE3: { const d = this.fs8(); if (r[1] === 0) { this.IP = (this.IP + d) & 0xFFFF; this.c += 18; } else this.c += 6; break; }
+      case 0xE4: case 0xE5: { const p = this.f8(); if (w) r[0] = this.bus.inp(p) | (this.bus.inp((p + 1) & 0xFFFF) << 8); else this.setR8(0, this.bus.inp(p)); this.c += 10; break; }
+      case 0xE6: case 0xE7: { const p = this.f8(); this.bus.out(p, r[0] & 255); if (w) this.bus.out((p + 1) & 0xFFFF, r[0] >> 8); this.c += 10; break; }
+      case 0xEC: case 0xED: { const p = r[2]; if (w) r[0] = this.bus.inp(p) | (this.bus.inp((p + 1) & 0xFFFF) << 8); else this.setR8(0, this.bus.inp(p)); this.c += 8; break; }
+      case 0xEE: case 0xEF: { const p = r[2]; this.bus.out(p, r[0] & 255); if (w) this.bus.out((p + 1) & 0xFFFF, r[0] >> 8); this.c += 8; break; }
+      case 0xE8: { const d = this.f16(); this.push(this.IP); this.IP = (this.IP + d) & 0xFFFF; this.c += 19; break; }
+      case 0xE9: { const d = this.f16(); this.IP = (this.IP + d) & 0xFFFF; this.c += 15; break; }
+      case 0xEA: { const o = this.f16(), sg = this.f16(); this.IP = o; s[1] = sg; this.c += 15; break; }
+      case 0xEB: { const d = this.fs8(); this.IP = (this.IP + d) & 0xFFFF; this.c += 15; break; }
+      case 0xF4: this.halted = true; this.c += 2; break;
+      case 0xF5: this.CF ^= 1; this.c += 2; break;
+      case 0xF6: case 0xF7: this.grp3(w); break;
+      case 0xF8: this.CF = 0; this.c += 2; break;
+      case 0xF9: this.CF = 1; this.c += 2; break;
+      case 0xFA: this.IF = 0; this.c += 2; break;
+      case 0xFB: this.IF = 1; this.inhibit = 1; this.c += 2; break;
+      case 0xFC: this.DF = 0; this.c += 2; break;
+      case 0xFD: this.DF = 1; this.c += 2; break;
+      case 0xFE: { this.modrm(); if (this.reg < 2) this.setRM(0, this.incdec(this.getRM(0), 0, this.reg === 1)); this.c += this.isReg ? 3 : 15; break; }
+      case 0xFF: {
+        this.modrm();
+        switch (this.reg) {
+          case 0: case 1: this.setRM(1, this.incdec(this.getRM(1), 1, this.reg === 1)); this.c += this.isReg ? 2 : 15; break;
+          case 2: { const t = this.getRM(1); this.push(this.IP); this.IP = t; this.c += 21; break; }
+          case 3: { const o = this.rd16(this.eaSeg, this.eaOff), sg = this.rd16(this.eaSeg, this.eaOff + 2); this.push(s[1]); this.push(this.IP); s[1] = sg; this.IP = o; this.c += 37; break; }
+          case 4: this.IP = this.getRM(1); this.c += 11; break;
+          case 5: { const o = this.rd16(this.eaSeg, this.eaOff), sg = this.rd16(this.eaSeg, this.eaOff + 2); s[1] = sg; this.IP = o; this.c += 24; break; }
+          default: this.push(this.getRM(1)); this.c += 16; break;
+        }
+        break;
+      }
+      default: this.illegal = this.startIP; this.c += 2; break;
+    }
+  }
+  grp3(w) {
+    this.modrm(); const r = this.r; const v = this.getRM(w);
+    switch (this.reg) {
+      case 0: case 1: this.alu(4, v, w ? this.f16() : this.f8(), w); this.c += 5; break;
+      case 2: this.setRM(w, (~v) & (w ? 0xFFFF : 0xFF)); this.c += 3; break;
+      case 3: { const res = this.alu(5, 0, v, w); this.setRM(w, res); this.CF = v !== 0 ? 1 : 0; this.c += 3; break; }
+      case 4: if (w) { const p = r[0] * v; r[0] = p & 0xFFFF; r[2] = Math.floor(p / 65536) & 0xFFFF; this.CF = this.OF = r[2] ? 1 : 0; this.c += 124; } else { const p = (r[0] & 255) * v; r[0] = p; this.CF = this.OF = (p >> 8) ? 1 : 0; this.c += 74; } this.szp(r[0], w); break;
+      case 5: if (w) { const a = (r[0] << 16) >> 16, b = (v << 16) >> 16, p = a * b; r[0] = p & 0xFFFF; r[2] = (p >> 16) & 0xFFFF; this.CF = this.OF = (p < -32768 || p > 32767) ? 1 : 0; this.c += 134; } else { const a = ((r[0] & 255) << 24) >> 24, b = (v << 24) >> 24, p = a * b; r[0] = p & 0xFFFF; this.CF = this.OF = (p < -128 || p > 127) ? 1 : 0; this.c += 85; } this.szp(r[0], w); break;
+      case 6: if (w) { if (v === 0) { this.c += this.divErr(); return; } const n = r[2] * 65536 + r[0], q = Math.floor(n / v); if (q > 0xFFFF) { this.c += this.divErr(); return; } r[2] = n % v; r[0] = q; this.c += 150; } else { if (v === 0) { this.c += this.divErr(); return; } const n = r[0], q = Math.floor(n / v); if (q > 255) { this.c += this.divErr(); return; } r[0] = ((n % v) << 8) | q; this.c += 85; } break;
+      case 7: if (w) { const b = (v << 16) >> 16; if (b === 0) { this.c += this.divErr(); return; } const n = ((r[2] << 16) | r[0]) | 0, q = Math.trunc(n / b); if (q > 32767 || q < -32768) { this.c += this.divErr(); return; } r[0] = q & 0xFFFF; r[2] = (n - q * b) & 0xFFFF; this.c += 170; } else { const b = (v << 24) >> 24; if (b === 0) { this.c += this.divErr(); return; } const n = (r[0] << 16) >> 16, q = Math.trunc(n / b); if (q > 127 || q < -128) { this.c += this.divErr(); return; } r[0] = (((n - q * b) & 255) << 8) | (q & 255); this.c += 105; } break;
+    }
+  }
+  regsList() { const r = this.r, s = this.s; return [['AX', r[0], 4], ['BX', r[3], 4], ['CX', r[1], 4], ['DX', r[2], 4], ['SP', r[4], 4], ['BP', r[5], 4], ['SI', r[6], 4], ['DI', r[7], 4], ['CS', s[1], 4], ['DS', s[3], 4], ['SS', s[2], 4], ['ES', s[0], 4], ['IP', this.IP, 4], ['FL', this.flags, 4]]; }
+  flagsList() { return [['O', this.OF], ['D', this.DF], ['I', this.IF], ['T', this.TF], ['S', this.SF], ['Z', this.ZF], ['A', this.AF], ['P', this.PF], ['C', this.CF]]; }
+  getPC() { return this.phys(1, this.IP); }
+}
+
+// ===== 8086 assembler (MASM-like syntax) =====
+const ASM86 = (() => {
+  const R8 = { AL: 0, CL: 1, DL: 2, BL: 3, AH: 4, CH: 5, DH: 6, BH: 7 };
+  const R16 = { AX: 0, CX: 1, DX: 2, BX: 3, SP: 4, BP: 5, SI: 6, DI: 7 };
+  const SR = { ES: 0, CS: 1, SS: 2, DS: 3 };
+  const ALU = { ADD: 0, OR: 1, ADC: 2, SBB: 3, AND: 4, SUB: 5, XOR: 6, CMP: 7 };
+  const SHF = { ROL: 0, ROR: 1, RCL: 2, RCR: 3, SHL: 4, SAL: 4, SHR: 5, SAR: 7 };
+  const G3 = { NOT: 2, NEG: 3, MUL: 4, IMUL: 5, DIV: 6, IDIV: 7 };
+  const JCC = { JO: 0, JNO: 1, JB: 2, JC: 2, JNAE: 2, JNB: 3, JAE: 3, JNC: 3, JE: 4, JZ: 4, JNE: 5, JNZ: 5, JBE: 6, JNA: 6, JA: 7, JNBE: 7, JS: 8, JNS: 9, JP: 10, JPE: 10, JNP: 11, JPO: 11, JL: 12, JNGE: 12, JGE: 13, JNL: 13, JLE: 14, JNG: 14, JG: 15, JNLE: 15 };
+  const LOOPS = { LOOP: 0xE2, LOOPE: 0xE1, LOOPZ: 0xE1, LOOPNE: 0xE0, LOOPNZ: 0xE0, JCXZ: 0xE3 };
+  const SIMPLE = { NOP: [0x90], HLT: [0xF4], CLC: [0xF8], STC: [0xF9], CMC: [0xF5], CLD: [0xFC], STD: [0xFD], CLI: [0xFA], STI: [0xFB], CBW: [0x98], CWD: [0x99], PUSHF: [0x9C], POPF: [0x9D], SAHF: [0x9E], LAHF: [0x9F], DAA: [0x27], DAS: [0x2F], AAA: [0x37], AAS: [0x3F], XLAT: [0xD7], XLATB: [0xD7], WAIT: [0x9B], MOVSB: [0xA4], MOVSW: [0xA5], CMPSB: [0xA6], CMPSW: [0xA7], STOSB: [0xAA], STOSW: [0xAB], LODSB: [0xAC], LODSW: [0xAD], SCASB: [0xAE], SCASW: [0xAF], IRET: [0xCF], INTO: [0xCE] };
+  const PREFIX = { REP: 0xF3, REPE: 0xF3, REPZ: 0xF3, REPNE: 0xF2, REPNZ: 0xF2, LOCK: 0xF0 };
+  const IGNORE = new Set(['ASSUME', 'SEGMENT', 'ENDS', 'ENDP', '.MODEL', '.CODE', '.DATA', '.STACK', 'TITLE', 'PAGE', 'NAME', '.8086', 'CODE', 'PUBLIC', 'EXTRN']);
+  const KNOWN = new Set([...Object.keys(ALU), ...Object.keys(SHF), ...Object.keys(G3), ...Object.keys(JCC), ...Object.keys(LOOPS), ...Object.keys(SIMPLE), ...Object.keys(PREFIX), 'MOV', 'TEST', 'XCHG', 'INC', 'DEC', 'PUSH', 'POP', 'LEA', 'LDS', 'LES', 'JMP', 'CALL', 'RET', 'RETN', 'RETF', 'INT', 'IN', 'OUT', 'AAM', 'AAD', 'ORG', 'DB', 'DW', 'DD', 'EQU', 'END', 'EVEN', 'ALIGN', 'PROC', ...IGNORE]);
+
+  const DIRS = new Set(['ORG', 'END', 'DB', 'DW', 'DD', 'EQU', 'PROC']);
+  const err = m => { throw new Error(m); };
+  const hasIdent = (e, ctx) => /[A-Za-z_?@]/.test(e.replace(/\b0[xX][0-9a-fA-F]+\b|\b[0-9][0-9a-fA-F]*[hH]\b|\b[0-9]+[bBdDoOqQ]?\b|'[^']*'/g, ''));
+
+  function parseOp(src, ctx) {
+    let s = src.trim(), size = 0, far = false, short = false, near = false;
+    let m;
+    while ((m = /^(BYTE|WORD|DWORD|FAR|NEAR|SHORT)\s+(PTR\s+)?/i.exec(s))) {
+      const k = m[1].toUpperCase();
+      if (k === 'BYTE') size = 1; else if (k === 'WORD') size = 2; else if (k === 'DWORD') size = 4; else if (k === 'FAR') far = true; else if (k === 'NEAR') near = true; else short = true;
+      s = s.slice(m[0].length);
+    }
+    const u = s.toUpperCase();
+    if (u in R8) return { t: 'r8', n: R8[u], w: 0 };
+    if (u in R16) return { t: 'r16', n: R16[u], w: 1 };
+    if (u in SR) return { t: 'sr', n: SR[u], w: 1 };
+    let seg = -1;
+    if ((m = /^(ES|CS|SS|DS)\s*:\s*(.*)$/i.exec(s))) { seg = SR[m[1].toUpperCase()]; s = m[2]; }
+    // far literal seg:off
+    if (seg < 0 && (m = /^([^\[:]+):([^\[:]+)$/.exec(s))) return { t: 'farimm', seg: evalExpr(m[1], ctx) & 0xFFFF, off: evalExpr(m[2], ctx) & 0xFFFF };
+    const mem = { t: 'mem', size, seg, base: null, index: null, disp: 0, dispSym: false, far };
+    if (s.includes('[')) {
+      let outside = s.replace(/\[[^\]]*\]/g, ' ').trim();
+      const inner = [...s.matchAll(/\[([^\]]*)\]/g)].map(x => x[1]);
+      const exprParts = [];
+      if (outside) { if (outside.startsWith('.')) outside = outside.slice(1); exprParts.push(outside); }
+      for (const part of inner) {
+        const terms = part.replace(/\s+/g, '').replace(/-/g, '+-').split('+').filter(Boolean);
+        for (const t of terms) {
+          const T = t.toUpperCase();
+          if (T === 'BX' || T === 'BP') { if (mem.base) err('Two base registers in ' + src); mem.base = T; }
+          else if (T === 'SI' || T === 'DI') { if (mem.index) err('Two index registers in ' + src); mem.index = T; }
+          else if (/^-?(AX|CX|DX|SP|AL|AH|BL|BH|CL|CH|DL|DH)$/.test(T)) err(T + ' cannot be used for addressing — use BX, BP, SI or DI');
+          else exprParts.push(t);
+        }
+      }
+      const e = exprParts.join('+').replace(/\+-/g, '-');
+      if (e) { mem.disp = evalExpr(e.replace(/\bOFFSET\s+/gi, ''), ctx); mem.dispSym = hasIdent(e); }
+      if (!size && outside) { const k = ctx.kind(outside.split(/[+\-\s]/)[0].toUpperCase()); if (k === 'B') mem.size = 1; else if (k === 'W') mem.size = 2; else if (k === 'D') mem.size = 4; }
+      return mem;
+    }
+    // bare expression: variable -> memory, otherwise immediate
+    const isOffset = /^OFFSET\s+/i.test(s);
+    const e = s.replace(/\bOFFSET\s+/gi, '');
+    if (!isOffset) {
+      const ids = (e.match(/[A-Za-z_?@][A-Za-z0-9_?@.]*/g) || []).map(x => x.toUpperCase());
+      const v = ids.find(x => ['B', 'W', 'D'].includes(ctx.kind(x)));
+      if (v && !/^[0-9]/.test(v)) {
+        const k = ctx.kind(v);
+        mem.size = size || (k === 'B' ? 1 : k === 'W' ? 2 : 4); mem.disp = evalExpr(e, ctx); mem.dispSym = true; return mem;
+      }
+    }
+    if (seg >= 0) { mem.disp = evalExpr(e, ctx); mem.dispSym = hasIdent(e); return mem; }
+    return { t: 'imm', v: evalExpr(e, ctx), sym: hasIdent(e), far, short, near, expr: e };
+  }
+
+  function modrm(m, reg) {
+    if (m.t === 'r8' || m.t === 'r16') return { pre: [], b: [0xC0 | (reg << 3) | m.n] };
+    if (m.t !== 'mem') err('Expected register or memory operand');
+    const pre = m.seg >= 0 ? [0x26 | (m.seg << 3)] : [];
+    const d = m.disp & 0xFFFF;
+    if (!m.base && !m.index) return { pre, b: [(reg << 3) | 6, d & 255, d >> 8] };
+    const key = (m.base || '') + (m.index || '');
+    const rm = { BXSI: 0, BXDI: 1, BPSI: 2, BPDI: 3, SI: 4, DI: 5, BP: 6, BX: 7 }[key];
+    let mod;
+    const sd = m.disp > 32767 ? m.disp - 65536 : m.disp;
+    if (m.dispSym || sd < -128 || sd > 127) mod = 2;
+    else if (sd === 0 && key !== 'BP') mod = 0;
+    else mod = 1;
+    const b = [(mod << 6) | (reg << 3) | rm];
+    if (mod === 1) b.push(sd & 255); else if (mod === 2) b.push(d & 255, d >> 8);
+    return { pre, b };
+  }
+  const isR = o => o.t === 'r8' || o.t === 'r16';
+  const isRM = o => isR(o) || o.t === 'mem';
+  const isAcc = o => isR(o) && o.n === 0;
+  const imm8 = (o, pass) => { if (pass === 2 && (o.v > 255 || o.v < -128)) err('Value ' + o.v + ' does not fit in a byte'); return [o.v & 255]; };
+  const immW = (o, w, pass) => w ? [o.v & 255, (o.v >> 8) & 255] : imm8(o, pass);
+  function width(a, b) {
+    const ws = [a, b].filter(Boolean).map(o => isR(o) || o.t === 'sr' ? o.w + 1 : o.t === 'mem' ? o.size : 0).filter(x => x);
+    if (!ws.length) err('Operand size unknown — add BYTE PTR or WORD PTR');
+    if (ws.length === 2 && ws[0] !== ws[1]) err('Operand sizes do not match (8-bit vs 16-bit)');
+    if (ws[0] === 4) err('32-bit operand not allowed here');
+    return ws[0] - 1;
+  }
+  const out = (rm, ...ops) => [...rm.pre, ...ops.slice(0, 1), ...rm.b, ...ops.slice(1).flat()];
+
+  function encode(mn, ops, ctx) {
+    const P = ctx.pass, [a, b] = ops, n = ops.length;
+    const need = k => { if (n !== k) err(mn + ' needs ' + k + ' operand' + (k === 1 ? '' : 's')); };
+    if (mn in SIMPLE) { need(0); return SIMPLE[mn]; }
+    if (mn in ALU) {
+      need(2); const x = ALU[mn];
+      if (b.t === 'imm') {
+        const w = width(a);
+        if (isAcc(a)) return [(x << 3) | 4 | w, ...immW(b, w, P)];
+        const sv = b.v > 0x7FFF ? b.v - 0x10000 : b.v;
+        if (w && !b.sym && sv >= -128 && sv <= 127) return out(modrm(a, x), 0x83, [sv & 255]);
+        return out(modrm(a, x), 0x80 | w, immW(b, w, P));
+      }
+      const w = width(a, b);
+      if (isR(a) && isRM(b)) return out(modrm(b, a.n), (x << 3) | 2 | w);
+      if (a.t === 'mem' && isR(b)) return out(modrm(a, b.n), (x << 3) | w);
+      err('Invalid operands for ' + mn + ' (memory-to-memory is not allowed)');
+    }
+    switch (mn) {
+      case 'MOV': {
+        need(2);
+        if (a.t === 'sr') { if (a.n === 1) err('MOV CS,... is not allowed'); if (!(b.t === 'r16' || b.t === 'mem')) err('Segment registers load only from a 16-bit register or memory'); return out(modrm(b, a.n), 0x8E); }
+        if (b.t === 'sr') { if (!(a.t === 'r16' || a.t === 'mem')) err('Segment register moves only to a 16-bit register or memory'); return out(modrm(a, b.n), 0x8C); }
+        if (b.t === 'imm') { const w = width(a); if (isR(a)) return [(w ? 0xB8 : 0xB0) + a.n, ...immW(b, w, P)]; return out(modrm(a, 0), 0xC6 | w, immW(b, w, P)); }
+        const w = width(a, b);
+        if (isAcc(a) && b.t === 'mem' && !b.base && !b.index) return [...(b.seg >= 0 ? [0x26 | (b.seg << 3)] : []), 0xA0 | w, b.disp & 255, (b.disp >> 8) & 255];
+        if (isAcc(b) && a.t === 'mem' && !a.base && !a.index) return [...(a.seg >= 0 ? [0x26 | (a.seg << 3)] : []), 0xA2 | w, a.disp & 255, (a.disp >> 8) & 255];
+        if (isR(a) && isRM(b)) return out(modrm(b, a.n), 0x8A | w);
+        if (a.t === 'mem' && isR(b)) return out(modrm(a, b.n), 0x88 | w);
+        err('Invalid MOV operands (memory-to-memory is not allowed)');
+      }
+      case 'TEST': {
+        need(2);
+        if (b.t === 'imm') { const w = width(a); if (isAcc(a)) return [0xA8 | w, ...immW(b, w, P)]; return out(modrm(a, 0), 0xF6 | w, immW(b, w, P)); }
+        const w = width(a, b);
+        if (isR(b)) return out(modrm(a, b.n), 0x84 | w);
+        if (isR(a)) return out(modrm(b, a.n), 0x84 | w);
+        err('Invalid TEST operands');
+      }
+      case 'XCHG': {
+        need(2); const w = width(a, b);
+        if (w && a.t === 'r16' && b.t === 'r16' && (a.n === 0 || b.n === 0)) return [0x90 + (a.n || b.n)];
+        if (isR(b)) return out(modrm(a, b.n), 0x86 | w);
+        if (isR(a)) return out(modrm(b, a.n), 0x86 | w);
+        err('Invalid XCHG operands');
+      }
+      case 'INC': case 'DEC': {
+        need(1); const d = mn === 'DEC' ? 1 : 0;
+        if (a.t === 'r16') return [0x40 + d * 8 + a.n];
+        const w = width(a); return out(modrm(a, d), 0xFE | w);
+      }
+      case 'PUSH': case 'POP': {
+        need(1); const pop = mn === 'POP';
+        if (a.t === 'r16') return [(pop ? 0x58 : 0x50) + a.n];
+        if (a.t === 'sr') { if (pop && a.n === 1) err('POP CS is not allowed'); return [(a.n << 3) | (pop ? 7 : 6)]; }
+        if (a.t === 'mem') return pop ? out(modrm(a, 0), 0x8F) : out(modrm(a, 6), 0xFF);
+        if (a.t === 'imm') err('PUSH immediate is not available on the 8086 (first added in the 80186)');
+        err('Invalid ' + mn + ' operand');
+      }
+      case 'LEA': case 'LDS': case 'LES': {
+        need(2); if (a.t !== 'r16' || b.t !== 'mem') err(mn + ' needs a 16-bit register and a memory operand');
+        return out(modrm(b, a.n), mn === 'LEA' ? 0x8D : mn === 'LDS' ? 0xC5 : 0xC4);
+      }
+      case 'AAM': case 'AAD': return [mn === 'AAM' ? 0xD4 : 0xD5, n ? a.v & 255 : 10];
+      case 'INT': { need(1); if (a.t !== 'imm') err('INT needs a number'); return (a.v & 255) === 3 ? [0xCC] : [0xCD, a.v & 255]; }
+      case 'RET': case 'RETN': case 'RETF': {
+        const f = mn === 'RETF';
+        if (n) return [f ? 0xCA : 0xC2, a.v & 255, (a.v >> 8) & 255];
+        return [f ? 0xCB : 0xC3];
+      }
+      case 'IN': {
+        need(2); if (!isAcc(a)) err('IN destination must be AL or AX');
+        if (b.t === 'r16' && b.n === 2) return [0xEC | a.w];
+        if (b.t === 'imm') { if (P === 2 && (b.v < 0 || b.v > 255)) err('Port number above FFH — load it into DX and use IN AL,DX'); return [0xE4 | a.w, b.v & 255]; }
+        err('IN source must be a port number (00-FFH) or DX');
+      }
+      case 'OUT': {
+        need(2); if (!isAcc(b)) err('OUT source must be AL or AX');
+        if (a.t === 'r16' && a.n === 2) return [0xEE | b.w];
+        if (a.t === 'imm') { if (P === 2 && (a.v < 0 || a.v > 255)) err('Port number above FFH — load it into DX and use OUT DX,AL'); return [0xE6 | b.w, a.v & 255]; }
+        err('OUT destination must be a port number (00-FFH) or DX');
+      }
+    }
+    if (mn in SHF) {
+      if (n < 1 || n > 2) err(mn + ' needs 1 or 2 operands');
+      const w = width(a); const x = SHF[mn];
+      if (n === 1 || (b.t === 'imm' && b.v === 1)) return out(modrm(a, x), 0xD0 | w);
+      if (b.t === 'r8' && b.n === 1) return out(modrm(a, x), 0xD2 | w);
+      err('8086 shifts/rotates take a count of 1 or CL (e.g. MOV CL,' + (b.v ?? 'n') + ' then ' + mn + ' ...,CL)');
+    }
+    if (mn in G3) { need(1); const w = width(a); return out(modrm(a, G3[mn]), 0xF6 | w); }
+    if (mn in JCC || mn in LOOPS) {
+      need(1); if (a.t !== 'imm') err(mn + ' needs a label');
+      const opc = mn in JCC ? 0x70 + JCC[mn] : LOOPS[mn];
+      const d = a.v - (ctx.pc + 2);
+      if (P === 2 && (d < -128 || d > 127)) err(mn + ' target is ' + d + ' bytes away; conditional jumps reach only -128..+127. Use the opposite jump over a JMP.');
+      return [opc, d & 255];
+    }
+    if (mn === 'JMP' || mn === 'CALL') {
+      need(1); const call = mn === 'CALL';
+      if (a.t === 'farimm') return [call ? 0x9A : 0xEA, a.off & 255, a.off >> 8, a.seg & 255, a.seg >> 8];
+      if (a.t === 'imm') {
+        if (a.far) err('Use JMP seg:offset for a far jump');
+        const back = ctx.isBackward(a.expr);
+        if (!call && (a.short || back)) { const d = a.v - (ctx.pc + 2); if (d >= -128 && d <= 127) return [0xEB, d & 255]; if (a.short && P === 2) err('SHORT jump out of range'); }
+        const d = a.v - (ctx.pc + 3); return [call ? 0xE8 : 0xE9, d & 255, (d >> 8) & 255];
+      }
+      if (a.t === 'r16') return out(modrm(a, call ? 2 : 4), 0xFF);
+      if (a.t === 'mem') { const far = a.far || a.size === 4; return out(modrm(a, (call ? 2 : 4) + (far ? 1 : 0)), 0xFF); }
+      err('Invalid ' + mn + ' target');
+    }
+    err('Unknown instruction: ' + mn);
+  }
+
+  function assemble(src, opts = {}) {
+    const lines = src.split(/\r?\n/);
+    const kinds = {}; const symbols = {}; const errors = [];
+    // pre-scan symbol kinds
+    lines.forEach(raw => {
+      try {
+        const P = parseLine(raw); let lab = P.label, op = P.op, rest = P.rest;
+        if (op && !DIRS.has(op) && rest) { const m = /^(DB|DW|DD|EQU|=|PROC|LABEL)\b/i.exec(rest); if (m) { lab = op; op = m[1].toUpperCase(); } }
+        if (op && /^SEGMENT\b/i.test(rest)) kinds[op] = 'E';
+        if (lab) kinds[lab] = op === 'DB' ? 'B' : op === 'DW' ? 'W' : op === 'DD' ? 'D' : (op === 'EQU' || op === '=') ? 'E' : 'L';
+      } catch (e) { }
+    });
+    let listing, chunks, entryPt;
+    kinds['@DATA'] = kinds['@CODE'] = 'E';
+    for (let pass = 1; pass <= 2; pass++) {
+      symbols['@DATA'] = symbols['@CODE'] = 0;
+      let pc = opts.org ?? 0x0400; listing = []; chunks = [];
+      const definedNow = new Set();
+      for (let ln = 0; ln < lines.length; ln++) {
+        const raw = lines[ln];
+        const entry = { line: ln, addr: pc, bytes: [], src: raw };
+        try {
+          const P = parseLine(raw);
+          let { label, op, rest } = P;
+          if (op && !DIRS.has(op) && rest) { const m = /^(DB|DW|DD|EQU|=|PROC|LABEL)\b\s*(.*)$/i.exec(rest); if (m) { label = op; op = m[1].toUpperCase(); rest = m[2]; } }
+          if (op === 'SEGMENT' || op === 'ENDS' || op === 'ENDP') { listing.push(entry); continue; }
+          if (op && !KNOWN.has(op) && /^(SEGMENT|ENDS|ENDP)\b/i.test(rest)) { if (/^SEGMENT/i.test(rest)) symbols[op] = 0; listing.push(entry); continue; }
+          const ctx = { pc, pass, sym: n => symbols[n], kind: n => kinds[n], isBackward: e => { const id = (e || '').trim().toUpperCase(); return definedNow.has(id); } };
+          if (label && op !== 'EQU' && op !== '=') {
+            if (pass === 1 && symbols[label] !== undefined) throw new Error('Duplicate label ' + label);
+            symbols[label] = pc; definedNow.add(label);
+          }
+          if (!op || op === 'PROC') { listing.push(entry); continue; }
+          if (op === 'EQU' || op === '=') { if (!label) throw new Error('EQU needs a name'); symbols[label] = evalExpr(rest, ctx); definedNow.add(label); entry.equ = symbols[label]; listing.push(entry); continue; }
+          if (op === 'ORG') { pc = evalExpr(rest, ctx) & 0xFFFF; entry.addr = pc; listing.push(entry); continue; }
+          if (op === 'END') { if (rest && pass === 2) entryPt = evalExpr(rest, ctx) & 0xFFFF; listing.push(entry); break; }
+          if (IGNORE.has(op)) { listing.push(entry); continue; }
+          if (op === 'EVEN' || op === 'ALIGN') { const a = op === 'EVEN' ? 2 : evalExpr(rest, ctx); while ((pc + entry.bytes.length) % a) entry.bytes.push(0x90); }
+          else if (op === 'DB') entry.bytes = dataItems(rest, ctx, 1).map(v => v & 255);
+          else if (op === 'DW') dataItems(rest, ctx, 2).forEach(v => entry.bytes.push(v & 255, (v >> 8) & 255));
+          else if (op === 'DD') dataItems(rest, ctx, 4).forEach(v => entry.bytes.push(v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255));
+          else {
+            let mn = op, r = rest; const pre = [];
+            while (mn in PREFIX) { pre.push(PREFIX[mn]); const p2 = /^([A-Za-z]+)\s*(.*)$/.exec(r); if (!p2) { mn = null; break; } mn = p2[1].toUpperCase(); r = p2[2]; }
+            if (mn) {
+              const ops = r ? splitOperands(r).map(o => parseOp(o, ctx)) : [];
+              entry.bytes = [...pre, ...encode(mn, ops, ctx)];
+            } else entry.bytes = pre;
+          }
+          pc = (pc + entry.bytes.length) & 0xFFFF;
+          listing.push(entry); chunks.push(entry);
+        } catch (e) {
+          if (!errors.some(x => x.line === ln)) errors.push({ line: ln, msg: e.message });
+          listing.push(entry);
+        }
+      }
+      if (errors.length) break;
+    }
+    return { ok: errors.length === 0, errors, listing, chunks, symbols, entry: entryPt };
+  }
+  return { assemble, R8, R16 };
+})();
+const assemble8086 = ASM86.assemble;
+
+// ===== 8086 disassembler =====
+function dis8086(read, phys, ip) {
+  let p = phys; const bytes = [];
+  const f8 = () => { const v = read(p & 0xFFFFF); p++; bytes.push(v); return v; };
+  const f16 = () => { const l = f8(); return l | (f8() << 8); };
+  const fs8 = () => { const v = f8(); return v & 0x80 ? v - 256 : v; };
+  const H = (v, n) => { const s = hex(v, n); return (/^[A-F]/.test(s) ? '0' : '') + s + 'H'; };
+  let seg = '', pre = '', op;
+  for (;;) {
+    op = f8();
+    if (op === 0x26 || op === 0x2E || op === 0x36 || op === 0x3E) { seg = SRN[(op >> 3) & 3] + ':'; continue; }
+    if (op === 0xF2) { pre = 'REPNE '; continue; }
+    if (op === 0xF3) { pre = 'REP '; continue; }
+    if (op === 0xF0) { pre = 'LOCK '; continue; }
+    break;
+  }
+  let mod, reg, rmv;
+  const M = () => { const m = f8(); mod = m >> 6; reg = (m >> 3) & 7; rmv = m & 7; };
+  const RM = (w, sz) => {
+    if (mod === 3) return w ? R16N[rmv] : R8N[rmv];
+    let e;
+    if (mod === 0 && rmv === 6) e = H(f16(), 4);
+    else {
+      e = ['BX+SI', 'BX+DI', 'BP+SI', 'BP+DI', 'SI', 'DI', 'BP', 'BX'][rmv];
+      if (mod === 1) { const d = fs8(); if (d) e += (d < 0 ? '-' : '+') + H(Math.abs(d), 2); }
+      if (mod === 2) e += '+' + H(f16(), 4);
+    }
+    return (sz ? (w ? 'WORD PTR ' : 'BYTE PTR ') : '') + seg + '[' + e + ']';
+  };
+  const RG = w => w ? R16N[reg] : R8N[reg];
+  const nextIP = () => (ip + (p - phys)) & 0xFFFF;
+  const rel8 = () => { const d = fs8(); return H((nextIP() + d) & 0xFFFF, 4); };
+  const rel16 = () => { const d = f16(); return H((nextIP() + d) & 0xFFFF, 4); };
+  const ALU = ['ADD', 'OR', 'ADC', 'SBB', 'AND', 'SUB', 'XOR', 'CMP'];
+  const SH = ['ROL', 'ROR', 'RCL', 'RCR', 'SHL', 'SHR', 'SAL', 'SAR'];
+  const CC = ['JO', 'JNO', 'JB', 'JNB', 'JZ', 'JNZ', 'JBE', 'JA', 'JS', 'JNS', 'JP', 'JNP', 'JL', 'JGE', 'JLE', 'JG'];
+  const w = op & 1;
+  let t;
+  if (op < 0x40 && (op & 7) < 6) {
+    const a = ALU[op >> 3];
+    switch (op & 7) {
+      case 0: case 1: M(); t = `${a} ${RM(w)},${RG(w)}`; break;
+      case 2: case 3: M(); t = `${a} ${RG(w)},${RM(w)}`; break;
+      case 4: t = `${a} AL,${H(f8(), 2)}`; break;
+      case 5: t = `${a} AX,${H(f16(), 4)}`; break;
+    }
+  } else if (op >= 0x40 && op < 0x60) t = ['INC', 'DEC', 'PUSH', 'POP'][(op - 0x40) >> 3] + ' ' + R16N[op & 7];
+  else if (op >= 0x70 && op < 0x80) t = CC[op & 15] + ' ' + rel8();
+  else if (op >= 0x91 && op <= 0x97) t = 'XCHG AX,' + R16N[op & 7];
+  else if (op >= 0xB0 && op < 0xB8) t = `MOV ${R8N[op & 7]},${H(f8(), 2)}`;
+  else if (op >= 0xB8 && op < 0xC0) t = `MOV ${R16N[op & 7]},${H(f16(), 4)}`;
+  else switch (op) {
+    case 0x06: case 0x0E: case 0x16: case 0x1E: t = 'PUSH ' + SRN[op >> 3]; break;
+    case 0x07: case 0x17: case 0x1F: t = 'POP ' + SRN[op >> 3]; break;
+    case 0x27: t = 'DAA'; break; case 0x2F: t = 'DAS'; break; case 0x37: t = 'AAA'; break; case 0x3F: t = 'AAS'; break;
+    case 0x80: case 0x81: case 0x82: case 0x83: { M(); const d = RM(w, true); const v = op === 0x81 ? H(f16(), 4) : op === 0x83 ? (() => { const x = fs8(); return x < 0 ? '-' + H(-x, 2) : H(x, 2); })() : H(f8(), 2); t = `${ALU[reg]} ${d},${v}`; break; }
+    case 0x84: case 0x85: M(); t = `TEST ${RM(w)},${RG(w)}`; break;
+    case 0x86: case 0x87: M(); t = `XCHG ${RM(w)},${RG(w)}`; break;
+    case 0x88: case 0x89: M(); t = `MOV ${RM(w)},${RG(w)}`; break;
+    case 0x8A: case 0x8B: M(); t = `MOV ${RG(w)},${RM(w)}`; break;
+    case 0x8C: M(); t = `MOV ${RM(1)},${SRN[reg & 3]}`; break;
+    case 0x8D: M(); t = `LEA ${R16N[reg]},${RM(1)}`; break;
+    case 0x8E: M(); t = `MOV ${SRN[reg & 3]},${RM(1)}`; break;
+    case 0x8F: M(); t = `POP ${RM(1, true)}`; break;
+    case 0x90: t = 'NOP'; break;
+    case 0x98: t = 'CBW'; break; case 0x99: t = 'CWD'; break;
+    case 0x9A: { const o = f16(), s = f16(); t = `CALL ${H(s, 4)}:${H(o, 4)}`; break; }
+    case 0x9B: t = 'WAIT'; break; case 0x9C: t = 'PUSHF'; break; case 0x9D: t = 'POPF'; break; case 0x9E: t = 'SAHF'; break; case 0x9F: t = 'LAHF'; break;
+    case 0xA0: t = `MOV AL,${seg}[${H(f16(), 4)}]`; break;
+    case 0xA1: t = `MOV AX,${seg}[${H(f16(), 4)}]`; break;
+    case 0xA2: t = `MOV ${seg}[${H(f16(), 4)}],AL`; break;
+    case 0xA3: t = `MOV ${seg}[${H(f16(), 4)}],AX`; break;
+    case 0xA4: t = 'MOVSB'; break; case 0xA5: t = 'MOVSW'; break; case 0xA6: t = 'CMPSB'; break; case 0xA7: t = 'CMPSW'; break;
+    case 0xA8: t = `TEST AL,${H(f8(), 2)}`; break; case 0xA9: t = `TEST AX,${H(f16(), 4)}`; break;
+    case 0xAA: t = 'STOSB'; break; case 0xAB: t = 'STOSW'; break; case 0xAC: t = 'LODSB'; break; case 0xAD: t = 'LODSW'; break; case 0xAE: t = 'SCASB'; break; case 0xAF: t = 'SCASW'; break;
+    case 0xC2: t = 'RET ' + H(f16(), 4); break; case 0xC3: t = 'RET'; break;
+    case 0xC4: M(); t = `LES ${R16N[reg]},${RM(1)}`; break;
+    case 0xC5: M(); t = `LDS ${R16N[reg]},${RM(1)}`; break;
+    case 0xC6: M(); t = `MOV ${RM(0, true)},${H(f8(), 2)}`; break;
+    case 0xC7: M(); t = `MOV ${RM(1, true)},${H(f16(), 4)}`; break;
+    case 0xCA: t = 'RETF ' + H(f16(), 4); break; case 0xCB: t = 'RETF'; break;
+    case 0xCC: t = 'INT 3'; break; case 0xCD: t = 'INT ' + H(f8(), 2); break; case 0xCE: t = 'INTO'; break; case 0xCF: t = 'IRET'; break;
+    case 0xD0: case 0xD1: M(); t = `${SH[reg]} ${RM(w, true)},1`; break;
+    case 0xD2: case 0xD3: M(); t = `${SH[reg]} ${RM(w, true)},CL`; break;
+    case 0xD4: { const b = f8(); t = b === 10 ? 'AAM' : 'AAM ' + H(b, 2); break; }
+    case 0xD5: { const b = f8(); t = b === 10 ? 'AAD' : 'AAD ' + H(b, 2); break; }
+    case 0xD7: t = 'XLAT'; break;
+    case 0xE0: t = 'LOOPNZ ' + rel8(); break; case 0xE1: t = 'LOOPZ ' + rel8(); break; case 0xE2: t = 'LOOP ' + rel8(); break; case 0xE3: t = 'JCXZ ' + rel8(); break;
+    case 0xE4: t = 'IN AL,' + H(f8(), 2); break; case 0xE5: t = 'IN AX,' + H(f8(), 2); break;
+    case 0xE6: t = `OUT ${H(f8(), 2)},AL`; break; case 0xE7: t = `OUT ${H(f8(), 2)},AX`; break;
+    case 0xE8: t = 'CALL ' + rel16(); break; case 0xE9: t = 'JMP ' + rel16(); break;
+    case 0xEA: { const o = f16(), s = f16(); t = `JMP ${H(s, 4)}:${H(o, 4)}`; break; }
+    case 0xEB: t = 'JMP SHORT ' + rel8(); break;
+    case 0xEC: t = 'IN AL,DX'; break; case 0xED: t = 'IN AX,DX'; break; case 0xEE: t = 'OUT DX,AL'; break; case 0xEF: t = 'OUT DX,AX'; break;
+    case 0xF4: t = 'HLT'; break; case 0xF5: t = 'CMC'; break;
+    case 0xF6: case 0xF7: { M(); const n = ['TEST', 'TEST', 'NOT', 'NEG', 'MUL', 'IMUL', 'DIV', 'IDIV'][reg]; t = `${n} ${RM(w, true)}`; if (reg < 2) t += ',' + (w ? H(f16(), 4) : H(f8(), 2)); break; }
+    case 0xF8: t = 'CLC'; break; case 0xF9: t = 'STC'; break; case 0xFA: t = 'CLI'; break; case 0xFB: t = 'STI'; break; case 0xFC: t = 'CLD'; break; case 0xFD: t = 'STD'; break;
+    case 0xFE: M(); t = (reg === 0 ? 'INC ' : reg === 1 ? 'DEC ' : '?? ') + RM(0, true); break;
+    case 0xFF: { M(); const n = ['INC', 'DEC', 'CALL', 'CALL FAR', 'JMP', 'JMP FAR', 'PUSH', 'PUSH'][reg]; t = n + ' ' + RM(1, reg < 2 || reg === 6); break; }
+    default: t = 'DB ' + H(op, 2);
+  }
+  return { len: p - phys, bytes, text: pre + t };
+}
+
+// ===== Peripherals =====
+class PPI8255 {
+  constructor() { this.reset(); this.sw = [0, 0, 0]; }
+  reset() { this.ctrl = 0x9B; this.lat = [0, 0, 0]; this.writes = 0; }
+  dirA() { return (this.ctrl >> 4) & 1; }   // 1 = input
+  dirB() { return (this.ctrl >> 1) & 1; }
+  dirCU() { return (this.ctrl >> 3) & 1; }
+  dirCL() { return this.ctrl & 1; }
+  outA() { return this.dirA() ? null : this.lat[0]; }
+  outB() { return this.dirB() ? null : this.lat[1]; }
+  outC() { return this.lat[2]; }
+  write(r, v) {
+    this.writes++;
+    if (r < 3) { this.lat[r] = v; return; }
+    if (v & 0x80) { this.ctrl = v; this.lat = [0, 0, 0]; }
+    else { const b = (v >> 1) & 7; if (v & 1) this.lat[2] |= 1 << b; else this.lat[2] &= ~(1 << b); }
+  }
+  read(r) {
+    if (r === 0) return this.dirA() ? this.sw[0] : this.lat[0];
+    if (r === 1) return this.dirB() ? this.sw[1] : this.lat[1];
+    if (r === 2) { let v = 0; v |= this.dirCU() ? (this.sw[2] & 0xF0) : (this.lat[2] & 0xF0); v |= this.dirCL() ? (this.sw[2] & 0x0F) : (this.lat[2] & 0x0F); return v; }
+    return 0xFF;
+  }
+  describe() {
+    const c = this.ctrl;
+    return `Mode set ${hex(c, 2)}H: group A mode ${(c >> 5) & 3}, PA ${this.dirA() ? 'in' : 'out'}, PC upper ${this.dirCU() ? 'in' : 'out'}; group B mode ${(c >> 2) & 1}, PB ${this.dirB() ? 'in' : 'out'}, PC lower ${this.dirCL() ? 'in' : 'out'}`;
+  }
+}
+
+class PIT8253 {
+  constructor() { this.gate = [1, 1, 1]; this.reset(); }
+  reset() {
+    this.c = [0, 1, 2].map(i => ({ mode: 0, rw: 3, bcd: 0, init: 0, ce: 0, out: 1, armed: false, wlsb: true, rlsb: true, latched: null, half: 0, pendingLsb: 0, prog: false, lastGate: this.gate[i] }));
+  }
+  write(r, v) {
+    if (r === 3) {
+      const sc = v >> 6; if (sc === 3) return; const k = this.c[sc];
+      const rw = (v >> 4) & 3;
+      if (rw === 0) { k.latched = k.ce & 0xFFFF; k.rlsb = true; return; }
+      Object.assign(k, { rw, mode: (v >> 1) & 7, bcd: v & 1, armed: false, wlsb: true, rlsb: true, latched: null, prog: true });
+      if (k.mode > 5) k.mode -= 4;
+      k.out = k.mode === 0 ? 0 : 1;
+      return;
+    }
+    const k = this.c[r];
+    if (k.rw === 1) this.load(k, v);
+    else if (k.rw === 2) this.load(k, v << 8);
+    else { if (k.wlsb) { k.pendingLsb = v; k.wlsb = false; if (k.mode === 0) k.out = 0; } else { k.wlsb = true; this.load(k, k.pendingLsb | (v << 8)); } }
+  }
+  load(k, n) {
+    k.init = n === 0 ? 0x10000 : n; if (k.bcd) k.init = this.bcd2bin(n);
+    if (k.mode === 0) { k.out = 0; k.ce = k.init; k.armed = true; }
+    else if (k.mode === 1 || k.mode === 5) { k.armed = false; k.waitTrig = true; }
+    else if (k.mode === 2 || k.mode === 3 || k.mode === 4) { if (!k.armed || k.mode === 4) { k.ce = k.init; k.armed = true; k.out = 1; k.half = Math.ceil(k.init / 2); } }
+  }
+  bcd2bin(n) { if (n === 0) return 10000; let r = 0, m = 1; while (n) { r += (n & 15) * m; m *= 10; n >>= 4; } return r; }
+  read(r) {
+    if (r === 3) return 0xFF;
+    const k = this.c[r]; let v = k.latched !== null ? k.latched : (k.ce & 0xFFFF);
+    if (k.rw === 1) { k.latched = null; return v & 255; }
+    if (k.rw === 2) { k.latched = null; return v >> 8; }
+    if (k.rlsb) { k.rlsb = false; return v & 255; }
+    k.rlsb = true; k.latched = null; return v >> 8;
+  }
+  // advance n clock pulses; returns rising-edge mask of OUT pins
+  clock(n) {
+    let rise = 0;
+    for (let i = 0; i < 3; i++) {
+      const k = this.c[i], g = this.gate[i];
+      if (g && !k.lastGate && (k.mode === 1 || k.mode === 5) && k.init) { k.ce = k.init; k.armed = true; if (k.mode === 1) k.out = 0; }
+      if (g && !k.lastGate && (k.mode === 2 || k.mode === 3) && k.init) { k.ce = k.init; k.half = Math.ceil(k.init / 2); }
+      k.lastGate = g;
+      if (!k.armed) continue;
+      const before = k.out;
+      let m = n;
+      switch (k.mode) {
+        case 0: if (!g) break; if (k.ce > m) { k.ce -= m; } else { m -= k.ce; k.ce = 0x10000 - (m % 0x10000); k.out = 1; } if (k.ce === 0x10000) k.ce = 0; break;
+        case 1: if (k.ce > m) k.ce -= m; else { k.out = 1; k.ce = (0x10000 - ((m - k.ce) % 0x10000)) & 0xFFFF; } break;
+        case 2: if (!g) { k.out = 1; break; } { const N = k.init; let c = k.ce - m; if (c <= 0) { c = ((c % N) + N) % N; if (c === 0) c = N; rise |= 1 << i; } k.ce = c; k.out = (k.ce === 1) ? 0 : 1; } break;
+        case 3: {
+          if (!g) { k.out = 1; break; }
+          const N = k.init, hi = Math.ceil(N / 2), lo = Math.max(1, Math.floor(N / 2)), per = hi + lo;
+          let h = k.half - m;
+          if (h > 0) k.half = h;
+          else {
+            let rem = (-h) % per;
+            k.out ^= 1; if (k.out) rise |= 1 << i;
+            let cur = k.out ? hi : lo;
+            while (rem >= cur) { rem -= cur; k.out ^= 1; if (k.out) rise |= 1 << i; cur = k.out ? hi : lo; }
+            k.half = cur - rem;
+          }
+          k.ce = Math.min(0xFFFF, k.half * 2);
+          break;
+        }
+        case 4: case 5: if (k.mode === 4 && !g) break; if (k.ce > m) { k.ce -= m; } else { k.out = 0; k.strobe = 1; k.ce = (0x10000 - ((m - k.ce) % 0x10000)) & 0xFFFF; k.armed = false; } break;
+      }
+      if (k.strobe) { k.strobe = 0; k.out = 1; rise |= 1 << i; }
+      if (!before && k.out) rise |= 1 << i;
+    }
+    return rise;
+  }
+  freq(i, clk) { const k = this.c[i]; if (!k.armed || (k.mode !== 3 && k.mode !== 2) || !this.gate[i]) return 0; return clk / k.init; }
+}
+
+class PIC8259 {
+  constructor() { this.reset(); }
+  reset() { this.icw = [0, 0, 0, 0]; this.step = 0; this.imr = 0xFF; this.irr = 0; this.isr = 0; this.readIsr = false; this.lowest = 7; this.inited = false; this.level = 0; this.aeoi = false; this.log = []; }
+  get ltim() { return (this.icw[0] >> 3) & 1; }
+  write(a0, v) {
+    if (!a0) {
+      if (v & 0x10) { this.icw[0] = v; this.step = 2; this.imr = 0; this.isr = 0; this.irr = this.ltim ? this.irr : 0; this.lowest = 7; this.readIsr = false; this.inited = false; this.note('ICW1 = ' + hex(v, 2) + 'H'); return; }
+      if ((v & 0x18) === 0x08) { if (v & 2) this.readIsr = !!(v & 1); this.note('OCW3 = ' + hex(v, 2) + 'H'); return; }
+      const cmd = v >> 5, lvl = v & 7;
+      if (cmd === 1 || cmd === 5) { const b = this.highest(this.isr); if (b >= 0) { this.isr &= ~(1 << b); if (cmd === 5) this.lowest = b; } }
+      else if (cmd === 3 || cmd === 7) { this.isr &= ~(1 << lvl); if (cmd === 7) this.lowest = lvl; }
+      else if (cmd === 6) this.lowest = lvl;
+      this.note('OCW2 = ' + hex(v, 2) + 'H ' + (['', 'EOI', '', 'specific EOI', '', 'rotate EOI', 'set priority', 'rotate specific EOI'][cmd] || ''));
+      return;
+    }
+    if (this.step === 2) { this.icw[1] = v; this.step = (this.icw[0] & 2) ? (this.icw[0] & 1 ? 4 : 0) : 3; this.note('ICW2 = ' + hex(v, 2) + 'H'); if (!this.step) this.inited = true; return; }
+    if (this.step === 3) { this.icw[2] = v; this.step = this.icw[0] & 1 ? 4 : 0; this.note('ICW3 = ' + hex(v, 2) + 'H'); if (!this.step) this.inited = true; return; }
+    if (this.step === 4) { this.icw[3] = v; this.aeoi = !!(v & 2); this.step = 0; this.inited = true; this.note('ICW4 = ' + hex(v, 2) + 'H'); return; }
+    this.imr = v; this.note('OCW1 (mask) = ' + hex(v, 2) + 'H');
+  }
+  note(s) { const l = this.log[this.log.length - 1]; if (l && l.s === s) { l.n++; return; } this.log.push({ s, n: 1 }); if (this.log.length > 10) this.log.shift(); }
+  read(a0) { return a0 ? this.imr : (this.readIsr ? this.isr : this.irr); }
+  setLevel(i, on) { const m = 1 << i; const was = this.level & m; if (on) { this.level |= m; if (!was || this.ltim) this.irr |= m; } else { this.level &= ~m; if (this.ltim) this.irr &= ~m; } }
+  pulse(i) { this.setLevel(i, 1); this.setLevel(i, 0); }
+  highest(bits) { for (let k = 1; k <= 8; k++) { const b = (this.lowest + k) & 7; if (bits & (1 << b)) return b; } return -1; }
+  get int() {
+    if (!this.inited) return false;
+    const req = this.irr & ~this.imr; if (!req) return false;
+    const r = this.highest(req), s = this.highest(this.isr);
+    if (s < 0) return true;
+    return ((r - this.lowest - 1) & 7) < ((s - this.lowest - 1) & 7);
+  }
+  ack() {
+    const req = this.irr & ~this.imr; const b = this.highest(req); if (b < 0) return null;
+    if (!this.ltim) this.irr &= ~(1 << b);
+    if (!this.aeoi) this.isr |= 1 << b;
+    this.lastIR = b;
+    return b;
+  }
+  vector86(b) { return (this.icw[1] & 0xF8) | b; }
+  addr85(b) { const adi4 = (this.icw[0] >> 2) & 1; return adi4 ? ((this.icw[1] << 8) | (this.icw[0] & 0xE0) | (b << 2)) : ((this.icw[1] << 8) | (this.icw[0] & 0xC0) | (b << 3)); }
+}
+
+class UART8250 {
+  constructor(term) { this.term = term; this.reset(); }
+  reset() { this.ier = 0; this.lcr = 0x03; this.mcr = 0; this.dll = 0x0C; this.dlm = 0; this.scr = 0; this.rx = []; this.thrInt = false; }
+  get dlab() { return (this.lcr >> 7) & 1; }
+  write(r, v) {
+    if (r === 0 && this.dlab) { this.dll = v; return; }
+    if (r === 1 && this.dlab) { this.dlm = v; return; }
+    switch (r) {
+      case 0: this.term.tx(v, '8250'); this.thrInt = !!(this.ier & 2); break;
+      case 1: this.ier = v & 15; this.thrInt = !!(v & 2); break;
+      case 3: this.lcr = v; break; case 4: this.mcr = v; break; case 7: this.scr = v; break;
+    }
+  }
+  read(r) {
+    if (r === 0 && this.dlab) return this.dll;
+    if (r === 1 && this.dlab) return this.dlm;
+    switch (r) {
+      case 0: return this.rx.length ? this.rx.shift() : 0;
+      case 1: return this.ier;
+      case 2: if (this.rx.length && (this.ier & 1)) return 0x04; if (this.thrInt) { this.thrInt = false; return 0x02; } return 0x01;
+      case 3: return this.lcr; case 4: return this.mcr;
+      case 5: return 0x60 | (this.rx.length ? 1 : 0);
+      case 6: return 0xB0; case 7: return this.scr;
+    }
+    return 0xFF;
+  }
+  get intr() { return ((this.ier & 1) && this.rx.length > 0) || this.thrInt; }
+  baud() { const d = (this.dlm << 8) | this.dll; return d ? Math.round(1843200 / (16 * d)) : 0; }
+}
+
+class USART8251 {
+  constructor(term) { this.term = term; this.reset(); }
+  reset() { this.expectMode = true; this.mode = 0; this.cmd = 0; this.rx = []; this.warn = ''; }
+  write(r, v) {
+    if (r === 0) { if (!(this.cmd & 1)) { this.warn = 'TxEN is 0 — character ' + hex(v, 2) + 'H was not sent. Write a command word with bit 0 set (e.g. 37H).'; return; } this.warn = ''; this.term.tx(v, '8251'); return; }
+    if (this.expectMode) { this.mode = v; this.expectMode = false; return; }
+    if (v & 0x40) { this.expectMode = true; this.cmd = 0; return; }
+    this.cmd = v;
+  }
+  read(r) {
+    if (r === 0) return (this.cmd & 4) && this.rx.length ? this.rx.shift() : 0;
+    return 0x85 | ((this.cmd & 4) && this.rx.length ? 2 : 0);
+  }
+  get rxrdy() { return !!((this.cmd & 4) && this.rx.length); }
+}
+
+// ===== Machine =====
+const IOMAP = [
+  { name: 'GPIO', base: 0x00, n: 1 }, { name: 'PPI', base: 0x10, n: 4 }, { name: 'PIT', base: 0x20, n: 4 },
+  { name: 'PIC', base: 0x30, n: 2 }, { name: 'UART', base: 0x40, n: 8 }, { name: 'USART', base: 0x50, n: 2 },
+  { name: 'ADC', base: 0x60, n: 2 }, { name: 'DAC', base: 0x70, n: 1 }, { name: 'DISP', base: 0x80, n: 8 }
+];
+const PIT_CLK = 1000000;
+
+class Machine {
+  constructor() {
+    this.mem = new Uint8Array(1 << 20);
+    this.term = { out: [], tx: (v, src) => { this.term.out.push(v); this.ev.tx = true; } };
+    this.ppi = new PPI8255(); this.pit = new PIT8253(); this.pic = new PIC8259();
+    this.uart = new UART8250(this.term); this.usart = new USART8251(this.term);
+    this.gpioOut = 0; this.gpioIn = 0; this.disp = new Array(8).fill(0); this.dispUser = false;
+    this.adcCh = [128, 64, 0, 0, 0, 0, 0, 0]; this.adc = { data: 0, eoc: 1, busy: 0 };
+    this.dac = []; this.dacVal = 0;
+    this.tickEnable = false; this.tickAcc = 0; this.tickCount = 0; this.tickLatch = 0;
+    this.lines = { r75: 0, r65: 0, r55: 0, trap: 0, nmi: 0, intr: 0 };
+    this.pulse55 = 0; this.pulse65 = 0; this.nmiPulse = 0;
+    this.breakpoints = new Set(); this.ev = {}; this.ioLog = []; this.act = {};
+    const self = this;
+    this.bus = {
+      read: a => self.mem[a & self.amask],
+      write: (a, v) => { self.mem[a & self.amask] = v; },
+      inp: p => self.ioRead(p & 0xFFFF), out: (p, v) => self.ioWrite(p & 0xFFFF, v & 255)
+    };
+    this.setMode('8086');
+  }
+  setMode(m) {
+    this.mode = m; this.amask = m === '8085' ? 0xFFFF : 0xFFFFF;
+    this.stride = m === '8085' ? 1 : 2;
+    this.clockHz = m === '8085' ? 3072000 : 5000000;
+    this.cpu = m === '8085' ? new CPU8085(this.bus) : new CPU8086(this.bus);
+    this.resetCPU();
+  }
+  resetCPU() {
+    this.cpu.reset();
+    if (this.mode === '8085') { this.cpu.PC = 0x8000; this.cpu.SP = 0xFFFF; }
+    else { this.cpu.IP = 0x0400; }
+  }
+  resetAll() { this.resetCPU(); this.ppi.reset(); this.pit.reset(); this.pic.reset(); this.uart.reset(); this.usart.reset(); this.gpioOut = 0; this.disp.fill(0); this.dispUser = false; this.dac = []; this.adc = { data: 0, eoc: 1, busy: 0 }; this.tickLatch = 0; this.cpu.I75 = 0; }
+  decode(p) {
+    if (p > 0xFF) return null;
+    for (const d of IOMAP) {
+      const off = p - d.base; if (off < 0) continue;
+      if (off % this.stride) continue;
+      const r = off / this.stride; if (r < d.n) return { d: d.name, r };
+    }
+    return null;
+  }
+  touch(n) { this.act[n] = (this.act[n] || 0) + 1; }
+  logIO(dir, p, v) { this.ioLog.push({ dir, p, v, c: this.cpu.cycles }); if (this.ioLog.length > 60) this.ioLog.shift(); }
+  ioWrite(p, v) {
+    const x = this.decode(p); this.logIO('OUT', p, v);
+    if (!x) { this.ev.unmapped = p; return; }
+    this.touch(x.d);
+    switch (x.d) {
+      case 'GPIO': this.gpioOut = v; break;
+      case 'PPI': this.ppi.write(x.r, v); break;
+      case 'PIT': this.pit.write(x.r, v); break;
+      case 'PIC': this.pic.write(x.r, v); break;
+      case 'UART': this.uart.write(x.r, v); break;
+      case 'USART': this.usart.write(x.r, v); break;
+      case 'ADC': if (x.r === 0) { this.adc.ch = v & 7; this.adc.eoc = 0; this.adc.busy = Math.round(this.clockHz * 100e-6); } break;
+      case 'DAC': this.dacVal = v; this.dac.push([this.cpu.cycles, v]); if (this.dac.length > 4000) this.dac.splice(0, 1000); break;
+      case 'DISP': this.disp[x.r] = v; this.dispUser = true; break;
+    }
+  }
+  ioRead(p) {
+    const x = this.decode(p); let v = 0xFF;
+    if (x) this.touch(x.d);
+    if (x) switch (x.d) {
+      case 'GPIO': v = this.gpioIn; break;
+      case 'PPI': v = this.ppi.read(x.r); break;
+      case 'PIT': v = this.pit.read(x.r); break;
+      case 'PIC': v = this.pic.read(x.r); break;
+      case 'UART': v = this.uart.read(x.r); break;
+      case 'USART': v = this.usart.read(x.r); break;
+      case 'ADC': v = x.r === 0 ? this.adc.data : (this.adc.eoc ? 1 : 0); break;
+      case 'DISP': v = this.disp[x.r]; break;
+    }
+    else this.ev.unmapped = p;
+    this.logIO('IN', p, v);
+    return v & 255;
+  }
+  rxChar(c) { this.uart.rx.push(c); this.usart.rx.push(c); }
+  // interrupt wiring
+  buildLines() {
+    const L = this.lines;
+    this.pic.setLevel(2, this.uart.intr);
+    if (this.mode === '8085') {
+      L.r65 = this.pulse65 > 0 || this.usart.rxrdy; L.r55 = this.pulse55 > 0;
+      L.trap = this.nmiPulse > 0;
+      L.intr = this.pic.int;
+      L.inta = () => { const b = this.pic.ack(); return b === null ? null : { addr: this.pic.addr85(b) }; };
+    } else {
+      L.nmi = this.nmiPulse > 0;
+      if (this.tickEnable) { L.intr = !!this.tickLatch; L.inta = () => { this.tickLatch = 0; return 0x08; }; }
+      else { L.intr = this.pic.int; L.inta = () => { const b = this.pic.ack(); return b === null ? null : this.pic.vector86(b); }; }
+    }
+    return L;
+  }
+  advance(cyc) {
+    // PIT clocked at 1 MHz
+    this.pitAcc = (this.pitAcc || 0) + cyc * PIT_CLK / this.clockHz;
+    const n = Math.floor(this.pitAcc);
+    if (n > 0) { this.pitAcc -= n; const rise = this.pit.clock(n); if (rise & 1) this.pic.pulse(0); }
+    this.tickAcc += cyc;
+    const per = this.clockHz / 100;
+    if (this.tickAcc >= per) {
+      this.tickAcc -= per; this.tickCount++;
+      this.pic.pulse(1);
+      if (this.tickEnable) { if (this.mode === '8085') this.lines.r75 = 1; else this.tickLatch = 1; }
+    }
+    if (this.adc.busy > 0) { this.adc.busy -= cyc; if (this.adc.busy <= 0) { this.adc.busy = 0; this.adc.data = this.adcCh[this.adc.ch || 0] & 255; this.adc.eoc = 1; this.pic.pulse(3); } }
+    if (this.pulse55 > 0) this.pulse55 -= cyc; if (this.pulse65 > 0) this.pulse65 -= cyc; if (this.nmiPulse > 0) this.nmiPulse -= cyc;
+  }
+  pc() { return this.cpu.getPC(); }
+  // stop checks before executing: returns reason or null
+  preCheck(first) {
+    const pc = this.pc(), op = this.mem[pc];
+    if (!first && this.breakpoints.has(pc)) return 'Breakpoint at ' + this.addrText(pc);
+    if (this.mode === '8086' && op === 0xCC && !this.mem[12] && !this.mem[13] && !this.mem[14] && !this.mem[15]) return 'INT 3 — back to monitor';
+    if (this.mode === '8085' && op === 0xCF && !this.mem[8]) return 'RST 1 — back to monitor';
+    return null;
+  }
+  // INT 21H / INT 20H helpers (only when the program left those vectors empty)
+  dosCall() {
+    const c = this.cpu, pc = this.pc();
+    if (this.mode !== '8086' || this.mem[pc] !== 0xCD) return null;
+    const n = this.mem[(pc + 1) & 0xFFFFF];
+    if (n !== 0x21 && n !== 0x20) return null;
+    const v = n * 4; if (this.mem[v] | this.mem[v + 1] | this.mem[v + 2] | this.mem[v + 3]) return null;
+    if (n === 0x20) return 'exit';
+    const ah = c.r[0] >> 8, out = ch => this.term.tx(ch & 255, 'DOS');
+    switch (ah) {
+      case 0x01: case 0x08: {
+        if (!this.uart.rx.length) return 'wait';
+        const ch = this.uart.rx.shift(); this.usart.rx.shift();
+        c.setR8(0, ch); if (ah === 1) out(ch); break;
+      }
+      case 0x02: out(c.r[2] & 255); c.setR8(0, c.r[2] & 255); break;
+      case 0x09: { let a = c.r[2]; for (let i = 0; i < 2000; i++) { const ch = c.rd8(3, a); if (ch === 0x24) break; out(ch); a = (a + 1) & 0xFFFF; } c.setR8(0, 0x24); break; }
+      case 0x4C: case 0x00: return 'exit';
+      default: break;
+    }
+    c.IP = (c.IP + 2) & 0xFFFF; this.ev.dos = true;
+    return 'ok';
+  }
+  addrText(pc) { return this.mode === '8085' ? hex(pc, 4) + 'H' : hex(this.cpu.s[1], 4) + ':' + hex(this.cpu.IP, 4); }
+  ieOn() { return this.mode === '8085' ? this.cpu.IE : this.cpu.IF; }
+  stepOne() {
+    const L = this.buildLines();
+    let c = this.cpu.checkInterrupts(L);
+    if (c) { this.cpu.cycles += c; this.advance(c); this.ev.int = true; return c; }
+    if (this.cpu.halted) { c = 64; this.cpu.cycles += c; this.advance(c); return c; }
+    c = this.cpu.step(L);
+    this.advance(c);
+    return c;
+  }
+  // run up to `budget` cycles. Returns {stop: reason|null}
+  run(budget, first) {
+    let used = 0;
+    while (used < budget) {
+      const r = this.preCheck(first); first = false;
+      if (r) return { stop: r, trap: true };
+      if (this.cpu.halted && !this.ieOn() && !this.pic.int && !(this.mode === '8085' && this.nmiPulse > 0) && !(this.mode === '8086' && this.nmiPulse > 0)) return { stop: 'HLT — program finished' };
+      const d = this.mode === '8086' ? this.dosCall() : null;
+      if (d === 'exit') return { stop: 'INT 21H / 4CH — program finished', trap: true };
+      if (d === 'wait') { this.cpu.cycles += 64; this.advance(64); used += 64; if (budget < 64) return { stop: null }; continue; }
+      if (d === 'ok') { this.cpu.cycles += 50; this.advance(50); used += 50; continue; }
+      used += this.stepOne();
+    }
+    return { stop: null };
+  }
+  load(chunks, seg = 0) { for (const c of chunks) c.bytes.forEach((b, i) => { this.mem[((seg << 4) + c.addr + i) & this.amask] = b; }); }
+}
+
+// ===== Lesson programs =====
+const LESSONS = {
+'8085': [
+{ id: 'add8', title: '1 · Add two 8-bit numbers', desc: 'LDA, ADD, JNC, STA. Result at 8052H, carry at 8053H. Open the memory view at 8050H.', mem: 0x8050, src:
+`; Add two 8-bit numbers stored at 8050H and 8051H
+; Result: 8052H = sum, 8053H = carry
+        ORG 8000H
+        LDA 8050H       ; A <- first number
+        MOV B,A
+        LDA 8051H       ; A <- second number
+        MVI C,00H       ; carry counter
+        ADD B           ; A = A + B, sets CY
+        JNC NOCARRY
+        INR C
+NOCARRY: STA 8052H      ; store sum
+        MOV A,C
+        STA 8053H       ; store carry
+        RST 1           ; back to the monitor
+
+        ORG 8050H
+        DB 9AH, 89H     ; test data: 9A + 89 = 123H
+` },
+{ id: 'ledcount', title: '2 · Binary counter on LEDs', desc: 'OUT to the GPIO port 00H with a 100 ms software delay (24 T-states per loop at 3.072 MHz).', src:
+`; Binary up-counter on the 8 GPIO LEDs (port 00H)
+        ORG 8000H
+        LXI SP,0FFF0H
+        MVI A,00H
+NEXT:   OUT 00H         ; GPIO1 LEDs
+        CALL DELAY
+        INR A
+        JMP NEXT
+
+; about 100 ms at 3.072 MHz
+DELAY:  PUSH PSW
+        LXI D,3200H     ; 12800 passes
+DLOOP:  DCX D           ;  6 T
+        MOV A,D         ;  4 T
+        ORA E           ;  4 T   (Z=1 only when DE = 0)
+        JNZ DLOOP       ; 10 T   -> 24 T x 12800 = 307200 T
+        POP PSW
+        RET
+` },
+{ id: 'largest', title: '3 · Largest number in a block', desc: 'Loop with a counter and CMP M. Count at 8050H, data from 8051H, answer at 8060H.', mem: 0x8050, src:
+`; Find the largest number in a block
+; 8050H = count, 8051H... = data, result -> 8060H
+        ORG 8000H
+        LXI H,8050H
+        MOV C,M         ; C = count
+        INX H
+        MOV A,M         ; A = first element (current max)
+        DCR C
+LOOP:   INX H
+        CMP M           ; A - M  (CY=1 if M is bigger)
+        JNC SKIP
+        MOV A,M         ; new maximum
+SKIP:   DCR C
+        JNZ LOOP
+        STA 8060H
+        RST 1
+
+        ORG 8050H
+        DB 06H, 23H, 7AH, 15H, 0C4H, 3FH, 98H
+` },
+{ id: 'ppi', title: '4 · 8255: switches to LEDs', desc: 'Control word 82H: port A out, port B in, port C out. Flip the port B switches in the 8255 tab.', tab: 'ppi', src:
+`; 8255 PPI in mode 0 (8085 kit: consecutive ports 10H-13H)
+PA      EQU 10H
+PB      EQU 11H
+PC      EQU 12H
+CTRL    EQU 13H
+        ORG 8000H
+        MVI A,82H       ; 1000 0010: mode set, PA out, PB in, PC out
+        OUT CTRL
+LOOP:   IN PB           ; read the switches on port B
+        OUT PA          ; copy to the LEDs on port A
+        CMA
+        OUT PC          ; complement on port C
+        JMP LOOP
+` },
+{ id: 'seg', title: '5 · Seven-segment message', desc: 'Writes segment patterns straight to the display latches 80H-87H (bit 0 = a ... bit 6 = g, bit 7 = dp).', src:
+`; Show "HELLO-85" on the display latches 80H..87H
+        ORG 8000H
+        LXI H,MSG
+        MOV A,M
+        OUT 80H
+        INX H
+        MOV A,M
+        OUT 81H
+        INX H
+        MOV A,M
+        OUT 82H
+        INX H
+        MOV A,M
+        OUT 83H
+        INX H
+        MOV A,M
+        OUT 84H
+        INX H
+        MOV A,M
+        OUT 85H
+        INX H
+        MOV A,M
+        OUT 86H
+        INX H
+        MOV A,M
+        OUT 87H
+        RST 1
+;       segment codes   H    E    L    L    O    -    8    5
+MSG:    DB              76H, 79H, 38H, 38H, 3FH, 40H, 7FH, 6DH
+` },
+{ id: 'rst75', title: '6 · RST 7.5 timer interrupt', desc: 'SIM unmasks RST 7.5, the 10 ms tick drives it, and the ISR counts seconds on the LEDs. The tick switch is turned on for you.', tick: true, tab: 'int', src:
+`; 10 ms tick on RST 7.5: seconds counter on the LEDs
+        ORG 003CH       ; RST 7.5 vector
+        JMP ISR
+
+        ORG 8000H
+        LXI SP,0FFF0H
+        MVI A,00H
+        STA TICKS
+        STA SECS
+        MVI A,0BH       ; SIM: MSE=1, unmask 7.5, mask 6.5 and 5.5
+        SIM
+        EI
+WAIT:   HLT             ; sleep until the next interrupt
+        JMP WAIT
+
+ISR:    PUSH PSW
+        LDA TICKS
+        INR A
+        CPI 100         ; 100 x 10 ms = 1 s
+        JNZ SAVE
+        LDA SECS
+        INR A
+        STA SECS
+        OUT 00H         ; seconds on the LEDs
+        MVI A,00H
+SAVE:   STA TICKS
+        POP PSW
+        EI              ; interrupts stay off until EI
+        RET
+
+TICKS:  DB 0
+SECS:   DB 0
+` },
+{ id: 'tone', title: '7 · 8253 tone on the speaker', desc: 'Counter 2 in mode 3 (square wave). Count = 1 MHz / 440 Hz = 2273. Turn the speaker on in the 8253 tab.', tab: 'pit', src:
+`; 8253 counter 2, mode 3 -> 440 Hz square wave on the speaker
+CNT2    EQU 22H
+PCTRL   EQU 23H
+        ORG 8000H
+        MVI A,0B6H      ; 10 11 011 0: counter 2, LSB then MSB, mode 3, binary
+        OUT PCTRL
+        MVI A,0E1H      ; 2273 = 08E1H, low byte first
+        OUT CNT2
+        MVI A,08H
+        OUT CNT2
+        RST 1           ; the timer keeps running after we return
+` },
+{ id: 'usart', title: '8 · 8251 serial hello and echo', desc: 'Mode word 4EH, command 37H, then polling TxRDY and RxRDY. Type in the terminal to see the echo.', tab: 'serial', src:
+`; 8251 USART: print a message, then echo what you type
+UDATA   EQU 50H
+UCTRL   EQU 51H
+        ORG 8000H
+        LXI SP,0FFF0H
+        MVI A,00H       ; safe reset: three 00H, then 40H (internal reset)
+        OUT UCTRL
+        OUT UCTRL
+        OUT UCTRL
+        MVI A,40H
+        OUT UCTRL
+        MVI A,4EH       ; mode: async x16, 8 data bits, no parity, 1 stop
+        OUT UCTRL
+        MVI A,37H       ; command: RTS, error reset, RxE, DTR, TxEN
+        OUT UCTRL
+        LXI H,MSG
+PRINT:  MOV A,M
+        ORA A           ; 0 marks the end
+        JZ ECHO
+        CALL PUTC
+        INX H
+        JMP PRINT
+ECHO:   IN UCTRL
+        ANI 02H         ; RxRDY?
+        JZ ECHO
+        IN UDATA
+        CALL PUTC
+        JMP ECHO
+PUTC:   MOV B,A
+TXW:    IN UCTRL
+        ANI 01H         ; TxRDY?
+        JZ TXW
+        MOV A,B
+        OUT UDATA
+        RET
+MSG:    DB 'Hello from the 8085!',0DH,0AH,'Type something: ',0
+` },
+{ id: 'dac', title: '9 · DAC triangle wave', desc: 'Counts up and down on the DAC0800 at port 70H. Watch the oscilloscope in the ADC / DAC tab.', tab: 'adc', src:
+`; Triangle wave on the DAC0800 (port 70H)
+DAC     EQU 70H
+        ORG 8000H
+        MVI A,00H
+UP:     OUT DAC
+        INR A
+        CPI 0FFH
+        JNZ UP
+DOWN:   OUT DAC
+        DCR A
+        JNZ DOWN
+        JMP UP
+` },
+{ id: 'adc', title: '10 · ADC0809 to LEDs', desc: 'Start a conversion on channel 0, poll EOC, read the result. Move the potentiometer slider.', tab: 'adc', src:
+`; Read the potentiometer on ADC channel 0 and show it on the LEDs
+ADCIO   EQU 60H         ; write: start conversion (A = channel); read: result
+ADCST   EQU 61H         ; bit 0 = EOC
+        ORG 8000H
+LOOP:   MVI A,00H       ; channel 0
+        OUT ADCIO
+WAIT:   IN ADCST
+        ANI 01H
+        JZ WAIT         ; conversion takes about 100 us
+        IN ADCIO
+        OUT 00H
+        JMP LOOP
+` },
+{ id: 'stepper', title: '11 · Stepper motor on port C', desc: 'Full-step sequence 03, 06, 0C, 09 on PC0-PC3 through the 8255. Watch the rotor in the 8255 tab.', tab: 'ppi', src:
+`; Stepper motor on 8255 port C (coils on PC0-PC3)
+PC      EQU 12H
+CTRL    EQU 13H
+        ORG 8000H
+        LXI SP,0FFF0H
+        MVI A,80H       ; all ports output, mode 0
+        OUT CTRL
+AGAIN:  LXI H,STEPS
+        MVI C,04H
+NEXT:   MOV A,M
+        OUT PC
+        CALL DELAY
+        INX H
+        DCR C
+        JNZ NEXT
+        JMP AGAIN
+
+DELAY:  LXI D,0800H     ; about 16 ms
+DL:     DCX D
+        MOV A,D
+        ORA E
+        JNZ DL
+        RET
+
+STEPS:  DB 03H, 06H, 0CH, 09H
+` }
+],
+'8086': [
+{ id: 'add16', title: '1 · Add two 16-bit numbers', desc: 'Direct addressing with DW variables; ADC captures the carry. INT 3 returns to the monitor.', memSym: 'NUM1', src:
+`; Add two 16-bit numbers; sum and carry go to memory
+        ORG 0400H
+START:  MOV AX,0
+        MOV DS,AX
+        MOV AX,[NUM1]
+        ADD AX,[NUM2]
+        MOV [SUM],AX
+        MOV AL,0
+        ADC AL,0        ; carry -> AL
+        MOV [CARRY],AL
+        INT 3           ; back to the monitor
+
+NUM1    DW 0A123H
+NUM2    DW 7F45H
+SUM     DW ?
+CARRY   DB ?
+` },
+{ id: 'runlight', title: '2 · Running light on LEDs', desc: 'ROL AL,1 walks one lit LED across GPIO port 00H. LOOP gives a 0.22 s delay at 5 MHz.', src:
+`; Running light on the GPIO LEDs (port 00H)
+        ORG 0400H
+        MOV AL,01H
+AGAIN:  OUT 00H,AL
+        CALL DELAY
+        ROL AL,1
+        JMP AGAIN
+
+DELAY:  MOV CX,0FFFFH   ; 65535 x 17 clocks = 0.22 s at 5 MHz
+DLY:    LOOP DLY
+        RET
+` },
+{ id: 'string', title: '3 · String copy and compare', desc: 'CLD, REP MOVSB, REPE CMPSB. AAH on the LEDs means the copy matches. Step it to watch SI, DI and CX.', memSym: 'SRC', src:
+`; Copy a string with REP MOVSB, then check it with REPE CMPSB
+        ORG 0400H
+        MOV AX,0
+        MOV DS,AX
+        MOV ES,AX
+        CLD                     ; SI/DI count up
+        MOV SI,OFFSET SRC
+        MOV DI,OFFSET DST
+        MOV CX,LEN
+        REP MOVSB               ; DS:SI -> ES:DI, CX times
+        MOV SI,OFFSET SRC
+        MOV DI,OFFSET DST
+        MOV CX,LEN
+        REPE CMPSB              ; stops early on a mismatch
+        MOV AL,0FFH
+        JNZ DIFF
+        MOV AL,0AAH             ; AAH = strings match
+DIFF:   OUT 00H,AL
+        INT 3
+
+SRC     DB 'MICROPROCESSOR'
+LEN     EQU $-SRC
+DST     DB 14 DUP(0)
+` },
+{ id: 'ppi86', title: '4 · 8255: switches to LEDs', desc: 'Same control word 82H, but on the 8086 kit every port sits on an EVEN address: 10H, 12H, 14H, 16H.', tab: 'ppi', src:
+`; 8255 PPI, mode 0. 8086 kit: I/O sits on EVEN addresses (A0 not used)
+PA      EQU 10H
+PB      EQU 12H
+PC      EQU 14H
+CTRL    EQU 16H
+        ORG 0400H
+        MOV AL,82H      ; mode set: PA out, PB in, PC out
+        OUT CTRL,AL
+LOOP1:  IN AL,PB        ; switches on port B
+        OUT PA,AL       ; LEDs on port A
+        NOT AL
+        OUT PC,AL
+        JMP LOOP1
+` },
+{ id: 'xlat', title: '5 · Display "CAFE8086" with XLAT', desc: 'A segment-code table and XLAT turn hex digits into 7-segment patterns, sent with OUT DX,AL to 80H, 82H ... 8EH.', src:
+`; Hex digits -> 7-segment codes with XLAT, written to the display latches
+        ORG 0400H
+        MOV AX,0
+        MOV DS,AX
+        MOV BX,OFFSET SEGTAB
+        MOV SI,OFFSET MSG
+        MOV DX,80H          ; digit 0 latch
+        MOV CX,8
+NEXT:   MOV AL,[SI]
+        XLAT                ; AL = [BX + AL]
+        OUT DX,AL
+        INC SI
+        ADD DX,2            ; next digit (even addresses)
+        LOOP NEXT
+        INT 3
+
+SEGTAB  DB 3FH,06H,5BH,4FH,66H,6DH,7DH,07H     ; 0-7
+        DB 7FH,6FH,77H,7CH,39H,5EH,79H,71H     ; 8-F
+MSG     DB 0CH,0AH,0FH,0EH,08H,00H,08H,06H
+` },
+{ id: 'tick86', title: '6 · 10 ms tick interrupt (INTR)', desc: 'Installs an ISR in the interrupt vector table (type 08H at 0000:0020H). The tick switch is turned on for you.', tick: true, tab: 'int', src:
+`; 10 ms tick on INTR (tick switch ON supplies type 08H)
+        ORG 0400H
+        CLI
+        MOV AX,0
+        MOV DS,AX
+        MOV WORD PTR DS:[0020H],OFFSET ISR   ; IP of vector 8 (8 x 4 = 20H)
+        MOV WORD PTR DS:[0022H],0            ; CS of vector 8
+        MOV BYTE PTR [TICKS],0
+        MOV BYTE PTR [SECS],0
+        STI
+WAIT1:  HLT                 ; sleep until an interrupt
+        JMP WAIT1
+
+ISR:    PUSH AX
+        INC BYTE PTR [TICKS]
+        CMP BYTE PTR [TICKS],100
+        JB DONE
+        MOV BYTE PTR [TICKS],0
+        INC BYTE PTR [SECS]
+        MOV AL,[SECS]
+        OUT 00H,AL          ; seconds on the LEDs
+DONE:   POP AX
+        IRET
+
+TICKS   DB 0
+SECS    DB 0
+` },
+{ id: 'pic', title: '7 · 8259 + 8253 timer interrupt', desc: '8253 counter 0 in mode 2 makes 100 Hz on OUT0, wired to 8259 IR0. ICW1/ICW2/ICW4, OCW1 mask, and the EOI in the ISR.', tab: 'int', src:
+`; 8253 OUT0 (100 Hz) -> 8259 IR0 -> INTR, vector 40H
+PIT0    EQU 20H
+PITC    EQU 26H
+PIC0    EQU 30H         ; A0 = 0
+PIC1    EQU 32H         ; A0 = 1
+        ORG 0400H
+        CLI
+        MOV AX,0
+        MOV DS,AX
+        MOV WORD PTR DS:[0100H],OFFSET ISR   ; type 40H x 4 = 100H
+        MOV WORD PTR DS:[0102H],0
+; --- 8259 ---
+        MOV AL,13H      ; ICW1: edge triggered, single, ICW4 needed
+        OUT PIC0,AL
+        MOV AL,40H      ; ICW2: IR0..IR7 -> types 40H..47H
+        OUT PIC1,AL
+        MOV AL,01H      ; ICW4: 8086 mode, normal EOI
+        OUT PIC1,AL
+        MOV AL,0FEH     ; OCW1: unmask IR0 only
+        OUT PIC1,AL
+; --- 8253 counter 0: mode 2, 1 MHz / 10000 = 100 Hz ---
+        MOV AL,34H      ; 00 11 010 0
+        OUT PITC,AL
+        MOV AX,10000
+        OUT PIT0,AL     ; LSB
+        MOV AL,AH
+        OUT PIT0,AL     ; MSB
+        MOV BYTE PTR [COUNT],0
+        STI
+MAIN:   HLT
+        JMP MAIN
+
+ISR:    PUSH AX
+        INC BYTE PTR [COUNT]
+        CMP BYTE PTR [COUNT],25     ; every 0.25 s
+        JB EOI
+        MOV BYTE PTR [COUNT],0
+        ROL BYTE PTR [LEDS],1
+        MOV AL,[LEDS]
+        OUT 00H,AL
+EOI:    MOV AL,20H      ; OCW2: non-specific EOI
+        OUT PIC0,AL
+        POP AX
+        IRET
+
+COUNT   DB 0
+LEDS    DB 1
+` },
+{ id: 'scale', title: '8 · Play a scale on the 8253', desc: 'Counter 2 in mode 3; each note loads a new divisor (1 MHz / f). Turn the speaker on in the 8253 tab first.', tab: 'pit', src:
+`; C major scale on the speaker (8253 counter 2, mode 3)
+PIT2    EQU 24H
+PITC    EQU 26H
+        ORG 0400H
+        MOV AX,0
+        MOV DS,AX
+        MOV AL,0B6H     ; counter 2, LSB+MSB, mode 3, binary
+        OUT PITC,AL
+        MOV SI,OFFSET NOTES
+        MOV CX,8
+PLAY:   MOV AX,[SI]     ; divisor = 1 MHz / frequency
+        OUT PIT2,AL
+        MOV AL,AH
+        OUT PIT2,AL
+        CALL PAUSE
+        ADD SI,2
+        LOOP PLAY
+        INT 3
+
+PAUSE:  PUSH CX
+        MOV CX,0FFFFH
+P1:     LOOP P1
+        POP CX
+        RET
+
+;          C4   D4   E4   F4   G4   A4   B4   C5
+NOTES   DW 3822,3405,3034,2863,2551,2273,2025,1911
+` },
+{ id: 'uart', title: '9 · 8250 UART hello and echo', desc: 'Divisor 12 gives 9600 baud from 1.8432 MHz. Polls LSR bit 5 (THR empty) and bit 0 (data ready). Echoes in capitals.', tab: 'serial', src:
+`; 8250 UART: message, then echo typed keys in capitals
+THR     EQU 40H         ; write: transmit / read: receive (RBR)
+DLL     EQU 40H         ; divisor low  (when DLAB = 1)
+DLM     EQU 42H         ; divisor high (when DLAB = 1)
+LCR     EQU 46H
+LSR     EQU 4AH
+        ORG 0400H
+        MOV AX,0
+        MOV DS,AX
+        MOV AL,80H      ; DLAB = 1
+        OUT LCR,AL
+        MOV AL,0CH      ; 1843200 / (16 x 12) = 9600 baud
+        OUT DLL,AL
+        MOV AL,0
+        OUT DLM,AL
+        MOV AL,03H      ; 8 bits, no parity, 1 stop, DLAB = 0
+        OUT LCR,AL
+        MOV SI,OFFSET MSG
+PRINT:  LODSB
+        CMP AL,0
+        JZ ECHO
+        CALL PUTC
+        JMP PRINT
+ECHO:   IN AL,LSR
+        TEST AL,01H     ; data ready?
+        JZ ECHO
+        IN AL,THR
+        CMP AL,'a'
+        JB SEND
+        CMP AL,'z'
+        JA SEND
+        SUB AL,20H      ; lower -> upper case
+SEND:   CALL PUTC
+        JMP ECHO
+PUTC:   PUSH AX
+TXW:    IN AL,LSR
+        TEST AL,20H     ; THR empty?
+        JZ TXW
+        POP AX
+        OUT THR,AL
+        RET
+MSG     DB 'Hello from the 8086 kit!',13,10,'Type and I echo in capitals: ',0
+` },
+{ id: 'sine', title: '10 · DAC sine wave from a table', desc: 'Based-indexed addressing [BX+SI] reads a 32-point sine table; about 3.5 kHz at 5 MHz.', tab: 'adc', src:
+`; Sine wave on the DAC0800 from a 32-entry table
+DAC     EQU 70H
+        ORG 0400H
+        MOV AX,0
+        MOV DS,AX
+        MOV BX,OFFSET SINE
+AGAIN:  MOV CX,32
+        MOV SI,0
+NEXT:   MOV AL,[BX+SI]
+        OUT DAC,AL
+        INC SI
+        LOOP NEXT
+        JMP AGAIN
+
+SINE    DB 128,153,177,199,218,234,245,253,255,253,245,234,218,199,177,153
+        DB 128,103,79,57,38,22,11,3,1,3,11,22,38,57,79,103
+` },
+{ id: 'adcbar', title: '11 · ADC bar graph', desc: 'Reads the potentiometer on channel 0 and lights 1 to 8 LEDs. Uses SHR with CL and RCL to build the bar.', tab: 'adc', src:
+`; Potentiometer (ADC channel 0) as a bar graph on the LEDs
+ADCIO   EQU 60H         ; write = start (AL = channel), read = result
+ADCST   EQU 62H         ; bit 0 = EOC
+        ORG 0400H
+LOOP1:  MOV AL,0
+        OUT ADCIO,AL
+WAITC:  IN AL,ADCST
+        TEST AL,01H
+        JZ WAITC
+        IN AL,ADCIO
+        MOV CL,5
+        SHR AL,CL       ; 0..7
+        MOV CL,AL
+        INC CL          ; 1..8 LEDs
+        MOV AL,0
+BAR:    STC
+        RCL AL,1        ; shift a 1 in from the right
+        DEC CL
+        JNZ BAR
+        OUT 00H,AL
+        JMP LOOP1
+` },
+{ id: 'sort', title: '12 · Bubble sort', desc: 'Nested loops with CMP, JBE and XCHG. Open the memory view on ARR and run it to watch the bytes sort.', memSym: 'ARR', src:
+`; Sort 8 bytes in ascending order (bubble sort)
+N       EQU 8
+        ORG 0400H
+        MOV AX,0
+        MOV DS,AX
+        MOV CH,N-1          ; passes
+OUTER:  MOV SI,OFFSET ARR
+        MOV CL,CH           ; compares in this pass
+INNER:  MOV AL,[SI]
+        CMP AL,[SI+1]
+        JBE NOSWAP
+        XCHG AL,[SI+1]
+        MOV [SI],AL
+NOSWAP: INC SI
+        DEC CL
+        JNZ INNER
+        DEC CH
+        JNZ OUTER
+        INT 3
+
+ARR     DB 64H,0AH,0F3H,27H,81H,05H,3CH,99H
+` },
+{ id: 'masm', title: '13 · MASM-style program with INT 21H', desc: 'SEGMENT/ASSUME/END START syntax as in MASM or emu8086. INT 21H functions 01H, 02H, 09H and 4CH are handled by the simulator through the Serial tab — click the terminal and press a key when asked.', tab: 'serial', src:
+`; MASM / emu8086 style. INT 21H services 01H, 02H, 09H, 4CH are
+; provided by the simulator and use the Serial terminal.
+DATA SEGMENT
+MSG     DB 'Press a key: $'
+REPLY   DB 13,10,'You pressed: $'
+DATA ENDS
+
+CODE SEGMENT
+ASSUME CS:CODE, DS:DATA
+START:  MOV AX,DATA
+        MOV DS,AX
+        LEA DX,MSG
+        MOV AH,09H      ; print a string ending in '$'
+        INT 21H
+        MOV AH,01H      ; wait for a key, with echo -> AL
+        INT 21H
+        MOV BL,AL
+        LEA DX,REPLY
+        MOV AH,09H
+        INT 21H
+        MOV DL,BL
+        MOV AH,02H      ; print the character in DL
+        INT 21H
+        MOV AH,4CH      ; end of program
+        INT 21H
+CODE ENDS
+END START
+` }
+]
+};
+
+// ===== UI =====
+{
+const $ = id => document.getElementById(id);
+const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const M = new Machine();
+let mode = '8086';
+let lastHalt = null, asm = null, asmSrc = null, running = false, speed = '1', lastT = 0, animAcc = 0, firstRun = false;
+
+// ---------- 7-segment ----------
+const FONT = { '0': 0x3F, '1': 0x06, '2': 0x5B, '3': 0x4F, '4': 0x66, '5': 0x6D, '6': 0x7D, '7': 0x07, '8': 0x7F, '9': 0x6F, A: 0x77, B: 0x7C, C: 0x39, D: 0x5E, E: 0x79, F: 0x71, ' ': 0, '-': 0x40, _: 0x08, H: 0x76, L: 0x38, P: 0x73, r: 0x50, n: 0x54, o: 0x5C, U: 0x3E, u: 0x1C, t: 0x78, y: 0x6E, G: 0x3D, S: 0x6D, I: 0x06, J: 0x1E, Z: 0x5B, c: 0x58, d: 0x5E, b: 0x7C, h: 0x74, i: 0x04, '=': 0x48 };
+const SEGP = ['14,4 46,4 50,8 46,12 14,12 10,8', '50,10 54,14 54,46 50,50 46,46 46,14', '50,52 54,56 54,88 50,92 46,88 46,56', '14,90 46,90 50,94 46,98 14,98 10,94', '10,52 14,56 14,88 10,92 6,88 6,56', '10,10 14,14 14,46 10,50 6,46 6,14', '14,46 46,46 50,50 46,54 14,54 10,50'];
+const digitSVG = () => `<svg viewBox="0 0 64 102"><g transform="skewX(-6) translate(8 0)">${SEGP.map(p => `<polygon points="${p}"/>`).join('')}</g><circle cx="60" cy="95" r="4"/></svg>`;
+$('disp').innerHTML = Array.from({ length: 8 }, digitSVG).join('');
+const digEls = [...$('disp').querySelectorAll('svg')].map(s => [...s.querySelectorAll('polygon,circle')]);
+const dispCache = new Array(8).fill(-1);
+function paintDisp(segs) { for (let i = 0; i < 8; i++) { const v = segs[i] & 255; if (dispCache[i] === v) continue; dispCache[i] = v; digEls[i].forEach((e, b) => e.classList.toggle('on', !!(v & (1 << b)))); } }
+function txt(s, dps = []) {
+  const out = []; for (const ch of s) { if (ch === '.' && out.length) { out[out.length - 1] |= 0x80; continue; } out.push(FONT[ch] ?? FONT[ch.toUpperCase()] ?? 0); }
+  while (out.length < 8) out.push(0); dps.forEach(i => out[i] |= 0x80); return out.slice(0, 8);
+}
+$('paSeg').innerHTML = `<g transform="skewX(-6) translate(4 0)">${SEGP.map(p => `<polygon points="${p}" fill="#3a1c12"/>`).join('')}</g><circle cx="56" cy="95" r="4" fill="#3a1c12"/>`;
+const paSegEls = [...$('paSeg').querySelectorAll('polygon,circle')];
+
+// ---------- board chips ----------
+const CHIPS = [['CPU', '8086', true, 'CPU'], ['ROM', '27C256', 0, 'Monitor EPROM'], ['RAM', '62256', 0, 'Static RAM'], ['PPI', '8255', 0, 'Programmable peripheral interface'], ['PIT', '8253', 0, 'Programmable interval timer'], ['PIC', '8259', 0, 'Programmable interrupt controller'], ['UART', '8250', 0, 'UART'], ['USART', '8251', 0, 'USART'], ['ADC', 'ADC0809', 0, 'A/D converter'], ['DAC', 'DAC0800', 0, 'D/A converter'], ['GAL', '22V10', 0, 'GAL22V10 I/O address decoder']];
+$('chips').innerHTML = CHIPS.map(([k, t, big, d]) => `<div class="chip${big ? ' big' : ''}" id="chip-${k}" title="${d}">${t}</div>`).join('');
+const chipT = {};
+let lastAct = {};
+
+// ---------- LEDs ----------
+$('gpioLeds').innerHTML = Array.from({ length: 8 }, (_, i) => `<span class="led" data-b="${7 - i}"><i></i><small>${7 - i}</small></span>`).join('');
+const ledEls = [...$('gpioLeds').children];
+
+// ---------- keypad ----------
+const HEXROWS = ['C', 'D', 'E', 'F', '8', '9', 'A', 'B', '4', '5', '6', '7', '0', '1', '2', '3'];
+const LAB86 = { C: 'FLAG', D: 'O·D·I·S', E: 'Z·A·P·C', F: 'IP', 8: 'CS', 9: 'DS', A: 'SS', B: 'ES', 4: 'SP', 5: 'BP', 6: 'SI', 7: 'DI', 0: 'AX', 1: 'BX', 2: 'CX', 3: 'DX' };
+const LAB85 = { C: 'C', D: 'D', E: 'E', F: 'FLAG', 8: 'H', 9: 'L', A: 'A', B: 'B', 4: 'SP', 5: 'PC', 6: '', 7: '', 0: '', 1: '', 2: '', 3: '' };
+const FNKEYS = [['IP', 'IP'], ['OFFSET16', 'OFFSET<br>16'], ['INS', 'INS'], ['RESET', 'RESET'], ['REG', 'REG'], ['OFFSET8', 'OFFSET<br>8'], ['DEL', 'DEL'], ['TEST', 'TEST'], ['DATA', 'DATA'], ['-', '–'], ['STEP', 'STEP'], ['INTR', 'INTR'], ['ADDR', 'ADDR'], ['+', '+'], ['GO', 'GO'], ['REP', 'REP']];
+function buildKeys() {
+  const L = mode === '8085' ? LAB85 : LAB86;
+  $('kHex').innerHTML = HEXROWS.map(k => `<button class="key hex" data-k="${k}" aria-label="${k}${L[k] ? ' ' + L[k] : ''}"><span class="lab">${L[k] || '&nbsp;'}</span><b>${k}</b></button>`).join('');
+  $('kFn').innerHTML = FNKEYS.map(([k, t]) => `<button class="key fn${k.startsWith('OFFSET') ? ' long' : ''}" data-k="${k}" aria-label="${k}">${k === 'IP' && mode === '8085' ? 'PC' : t}</button>`).join('');
+}
+$('keypad').addEventListener('pointerdown', e => { const b = e.target.closest('.key'); if (!b) return; e.preventDefault(); monKey(b.dataset.k); });
+
+// ---------- monitor (keypad firmware) ----------
+const mon = { st: 'banner', addr: 0x0400, fresh: true, reg: 0, edit: false, offW: 0, offT: 0, rep: null, repKey: null, testT: 0, keepUser: false };
+function regDefs() {
+  const c = M.cpu;
+  if (mode === '8085') return [
+    ['A ', () => c.A, v => c.A = v & 255, 2, 'A'], ['b ', () => c.B, v => c.B = v & 255, 2, 'B'], ['C ', () => c.C, v => c.C = v & 255, 2, 'C'], ['d ', () => c.D, v => c.D = v & 255, 2, 'D'], ['E ', () => c.E, v => c.E = v & 255, 2, 'E'],
+    ['F ', () => c.F, v => c.F = v & 255, 2, 'F'], ['H ', () => c.H, v => c.H = v & 255, 2, '8'], ['L ', () => c.L, v => c.L = v & 255, 2, '9'], ['SP', () => c.SP, v => c.SP = v & 0xFFFF, 4, '4'], ['PC', () => c.PC, v => c.PC = v & 0xFFFF, 4, '5']];
+  const r = c.r, s = c.s;
+  const bits = (names) => [() => names.reduce((a, n) => (a << 4) | c[n], 0), v => names.forEach((n, i) => c[n] = (v >> (4 * (names.length - 1 - i))) & 1), 4];
+  return [['A_', () => r[0], v => r[0] = v, 4, '0'], ['b_', () => r[3], v => r[3] = v, 4, '1'], ['C_', () => r[1], v => r[1] = v, 4, '2'], ['d_', () => r[2], v => r[2] = v, 4, '3'],
+    ['SP', () => r[4], v => r[4] = v, 4, '4'], ['bP', () => r[5], v => r[5] = v, 4, '5'], ['SI', () => r[6], v => r[6] = v, 4, '6'], ['dI', () => r[7], v => r[7] = v, 4, '7'],
+    ['CS', () => s[1], v => s[1] = v, 4, '8'], ['dS', () => s[3], v => s[3] = v, 4, '9'], ['SS', () => s[2], v => s[2] = v, 4, 'A'], ['ES', () => s[0], v => s[0] = v, 4, 'B'],
+    ['FL', () => c.flags, v => c.flags = v, 4, 'C'], ['od', ...bits(['OF', 'DF', 'IF', 'SF']), 'D'], ['ZA', ...bits(['ZF', 'AF', 'PF', 'CF']), 'E'], ['IP', () => c.IP, v => c.IP = v & 0xFFFF, 4, 'F']];
+}
+const H4 = v => hex(v & 0xFFFF, 4), H2 = v => hex(v & 255, 2);
+function monSegs() {
+  if (mon.testT) {
+    const t = (performance.now() - mon.testT) / 180 | 0;
+    if (t > 12) { mon.testT = 0; return monSegs(); }
+    const seg = t < 8 ? (1 << t) : t < 10 ? 0xFF : 0;
+    return new Array(8).fill(seg);
+  }
+  if ((running || mon.keepUser) && M.dispUser) return M.disp;
+  if (running && mon.st !== 'run-show') return mon.lastSegs || txt('');
+  let s;
+  const m = M.mem;
+  switch (mon.st) {
+    case 'banner': s = txt(mode === '8085' ? '  8085  ' : '  8086  '); break;
+    case 'addr': s = txt(H4(mon.addr) + '  ' + H2(m[mon.addr]), [3]); break;
+    case 'data': s = txt(H4(mon.addr) + '  ' + H2(m[mon.addr]), [7]); break;
+    case 'step': s = txt(H4(mode === '8085' ? M.cpu.PC : M.cpu.IP) + '  ' + H2(m[M.pc()]), [3, 7]); break;
+    case 'regsel': s = txt('rEG -   '); break;
+    case 'reg': { const d = regDefs()[mon.reg]; const v = d[1](); const val = d[3] === 2 ? '  ' + H2(v) : H4(v); s = txt(d[0] + '  ' + val, mon.edit ? [7] : []); break; }
+    case 'off': s = txt((mon.offW === 1 ? 'o8  ' : 'o16 ') + H4(mon.offT), [7]); break;
+    case 'err': s = txt(' Err    '); break;
+    default: s = txt('');
+  }
+  mon.lastSegs = s; return s;
+}
+function monKey(k) {
+  if (mon.rep && k !== 'REP') { stopRepeat(); }
+  if (k === 'REP') { if (mon.rep) stopRepeat(); else { mon.repArm = true; markRep(true); } return; }
+  if (mon.repArm && ['+', '-', 'STEP'].includes(k)) { mon.repArm = false; mon.rep = setInterval(() => monKey2(k), 160); }
+  monKey2(k);
+}
+function markRep(on) { const b = document.querySelector('.key[data-k="REP"]'); if (b) b.classList.toggle('rep-on', on); }
+function stopRepeat() { clearInterval(mon.rep); mon.rep = null; mon.repArm = false; markRep(false); }
+function monKey2(k) {
+  const isHex = /^[0-9A-F]$/.test(k), d = isHex ? parseInt(k, 16) : 0, m = M.mem;
+  mon.keepUser = false;
+  if (k === 'RESET') { stop(); M.resetAll(); mon.st = 'banner'; mon.addr = mode === '8085' ? 0x8000 : 0x0400; setStatus('Reset — monitor ready', ''); refreshAll(); return; }
+  if (k === 'INTR') { M.nmiPulse = Math.round(M.clockHz * 0.0002); setStatus(mode === '8085' ? 'TRAP pulsed (vector 0024H)' : 'NMI pulsed (type 2)', running ? 'run' : ''); if (!running) refreshAll(); return; }
+  if (running) { if (k === 'GO') return; stop('Stopped by key'); }
+  if (k === 'TEST') { mon.testT = performance.now(); return; }
+  if (k === 'ADDR') { mon.st = 'addr'; mon.fresh = true; return refreshAll(); }
+  if (k === 'DATA') { if (mon.st === 'off') return offCommit(); mon.st = 'data'; mon.fresh = true; return refreshAll(); }
+  if (k === 'REG') { mon.st = 'regsel'; return refreshAll(); }
+  if (k === 'IP') { mon.st = 'reg'; mon.reg = regDefs().length - 1; mon.edit = false; mon.fresh = true; return refreshAll(); }
+  if (k === 'OFFSET8' || k === 'OFFSET16') {
+    if (mode === '8085') { mon.st = 'err'; return refreshAll(); }
+    mon.st = 'off'; mon.offW = k === 'OFFSET8' ? 1 : 2; mon.offT = 0; return refreshAll();
+  }
+  if (k === '+' || k === '-') {
+    const dd = k === '+' ? 1 : -1;
+    if (mon.st === 'off') return offCommit();
+    if (mon.st === 'reg') { const n = regDefs().length; mon.reg = (mon.reg + dd + n) % n; mon.fresh = true; return refreshAll(); }
+    if (mon.st === 'step') { mon.addr = M.pc(); }
+    mon.addr = (mon.addr + dd) & M.amask & 0xFFFF; mon.st = 'data'; mon.fresh = true; return refreshAll();
+  }
+  if (k === 'INS' || k === 'DEL') {
+    if (!['addr', 'data'].includes(mon.st)) return;
+    const a = mon.addr, end = Math.min(a + 0x3FF, M.amask);
+    if (k === 'INS') { for (let i = end; i > a; i--) m[i] = m[i - 1]; m[a] = 0; }
+    else { for (let i = a; i < end; i++) m[i] = m[i + 1]; m[end] = 0; }
+    setStatus((k === 'INS' ? 'Inserted' : 'Deleted') + ' a byte at ' + H4(a) + 'H (bytes up to ' + H4(end) + 'H shifted)', '');
+    return refreshAll();
+  }
+  if (k === 'GO') {
+    if (['addr', 'data'].includes(mon.st)) setPC(mon.addr);
+    run(); return;
+  }
+  if (k === 'STEP') {
+    if (['addr', 'data'].includes(mon.st)) setPC(mon.addr);
+    doStep(); mon.st = 'step'; return refreshAll();
+  }
+  if (!isHex) return;
+  switch (mon.st) {
+    case 'banner': case 'step': mon.st = 'addr'; mon.fresh = true; // fall through
+    case 'addr': mon.addr = mon.fresh ? d : ((mon.addr << 4) | d) & 0xFFFF; mon.fresh = false; break;
+    case 'data': m[mon.addr] = mon.fresh ? d : ((m[mon.addr] << 4) | d) & 255; mon.fresh = false; break;
+    case 'regsel': { const i = regDefs().findIndex(r => r[4] === k); if (i < 0) { mon.st = 'err'; break; } mon.reg = i; mon.st = 'reg'; mon.edit = false; mon.fresh = true; break; }
+    case 'reg': { const def = regDefs()[mon.reg]; const isBits = def[0] === 'od' || def[0] === 'ZA'; const dv = isBits ? (d ? 1 : 0) : d; const mask = def[3] === 2 ? 0xFF : 0xFFFF; const v = mon.fresh ? dv : ((def[1]() << 4) | dv) & mask; def[2](v); mon.fresh = false; mon.edit = true; break; }
+    case 'off': mon.offT = ((mon.offT << 4) | d) & 0xFFFF; break;
+    case 'err': mon.st = 'addr'; mon.addr = d; mon.fresh = false; break;
+  }
+  refreshAll();
+}
+function offCommit() {
+  const a = mon.addr, t = mon.offT;
+  if (mon.offW === 1) { const disp = t - (a + 1); if (disp < -128 || disp > 127) { mon.st = 'err'; setStatus('OFFSET8: target ' + H4(t) + 'H is ' + disp + ' bytes away — out of range (−128…+127)', 'err'); return refreshAll(); } M.mem[a] = disp & 255; setStatus('OFFSET8: displacement ' + H2(disp) + 'H written at ' + H4(a) + 'H', ''); }
+  else { const disp = (t - (a + 2)) & 0xFFFF; M.mem[a] = disp & 255; M.mem[a + 1] = disp >> 8; setStatus('OFFSET16: displacement ' + H4(disp) + 'H written at ' + H4(a) + 'H/' + H4(a + 1) + 'H', ''); }
+  mon.st = 'data'; mon.fresh = true; refreshAll();
+}
+function setPC(a) { if (mode === '8085') M.cpu.PC = a & 0xFFFF; else { M.cpu.s[1] = 0; M.cpu.IP = a & 0xFFFF; } M.cpu.halted = false; }
+$('board').tabIndex = 0;
+$('board').addEventListener('keydown', e => {
+  const k = e.key.toUpperCase();
+  const map = { '+': '+', '=': '+', '-': '-', 'G': 'GO', 'S': 'STEP', 'R': 'REG', 'ENTER': 'DATA', ' ': 'ADDR' };
+  if (/^[0-9A-F]$/.test(k)) { monKey(k); e.preventDefault(); } else if (map[k]) { monKey(map[k]); e.preventDefault(); }
+});
+
+// ---------- status ----------
+function setStatus(t, cls) { $('statusText').textContent = t; $('status').className = 'status ' + (cls || ''); }
+
+// ---------- editor ----------
+const src = $('src'), gutter = $('gutter');
+let errLines = new Set();
+function renderGutter() { const n = src.value.split('\n').length; let h = ''; for (let i = 1; i <= n; i++) h += `<div${errLines.has(i - 1) ? ' class="err"' : ''}>${i}</div>`; gutter.innerHTML = h; gutter.scrollTop = src.scrollTop; }
+src.addEventListener('scroll', () => gutter.scrollTop = src.scrollTop);
+src.addEventListener('input', () => { store.set('my_' + mode, src.value); $('lessonSel').value = 'my'; $('lessonDesc').textContent = 'Your own program — saved in this browser.'; renderGutter(); });
+src.addEventListener('keydown', e => { if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); src.setRangeText('\t', src.selectionStart, src.selectionEnd, 'end'); src.dispatchEvent(new Event('input')); } });
+function showTab(lst) { $('tSrc').setAttribute('aria-pressed', !lst); $('tLst').setAttribute('aria-pressed', lst); $('edwrap').hidden = lst; $('listing').hidden = !lst; if (lst) markListing(true); }
+$('tSrc').onclick = () => showTab(false); $('tLst').onclick = () => showTab(true);
+$('bCopy').onclick = async () => { try { await navigator.clipboard.writeText(src.value); setStatus('Source copied to the clipboard', ''); } catch (e) { src.select(); setStatus('Select-all done — press Ctrl+C to copy', ''); } };
+function gotoLine(n) { const lines = src.value.split('\n'); let p = 0; for (let i = 0; i < n; i++) p += lines[i].length + 1; showTab(false); src.focus(); src.setSelectionRange(p, p + (lines[n] || '').length); src.scrollTop = Math.max(0, n * 20.8 - 120); }
+
+// ---------- lessons ----------
+function fillLessons() {
+  const L = LESSONS[mode];
+  $('lessonSel').innerHTML = `<option value="my">My program (saved in this browser)</option>` + L.map(l => `<option value="${l.id}">${esc(l.title)}</option>`).join('');
+}
+function loadLesson(id, autoAsm = true) {
+  const l = LESSONS[mode].find(x => x.id === id);
+  if (!l) { src.value = store.get('my_' + mode) || (mode === '8085' ? '        ORG 8000H\n        MVI A,55H\n        OUT 00H\n        RST 1\n' : '        ORG 0400H\n        MOV AL,55H\n        OUT 00H,AL\n        INT 3\n'); $('lessonDesc').textContent = 'Your own program — saved in this browser.'; }
+  else { src.value = l.src; $('lessonDesc').textContent = l.desc; }
+  $('lessonSel').value = l ? l.id : 'my';
+  store.set('lesson_' + mode, l ? l.id : 'my');
+  errLines = new Set(); renderGutter();
+  if (l) {
+    M.tickEnable = !!l.tick; $('tickSw').checked = M.tickEnable;
+    if (l.tab) selTab(l.tab);
+  }
+  if (autoAsm) assemble(l);
+}
+$('lessonSel').onchange = () => { stop(); if ($('lessonSel').value !== 'my') { M.mem.fill(0); M.resetAll(); motor.angle = 0; } loadLesson($('lessonSel').value); };
+
+// ---------- assemble ----------
+function assemble(lesson) {
+  stop();
+  const r = (mode === '8085' ? assemble8085 : assemble8086)(src.value);
+  errLines = new Set(r.errors.map(e => e.line)); renderGutter();
+  const errs = $('errs');
+  if (!r.ok) {
+    errs.innerHTML = r.errors.slice(0, 8).map(e => `<li data-l="${e.line}">Line ${e.line + 1}: ${esc(e.msg)}</li>`).join('') + (r.errors.length > 8 ? `<li>…and ${r.errors.length - 8} more</li>` : '');
+    setStatus(r.errors.length + ' error' + (r.errors.length > 1 ? 's' : '') + ' — nothing loaded', 'err'); showTab(false); return false;
+  }
+  asm = r; asmSrc = src.value;
+  M.load(r.chunks);
+  const code = r.chunks.filter(c => c.bytes.length);
+  const lo = Math.min(...code.map(c => c.addr)), hi = Math.max(...code.map(c => c.addr + c.bytes.length - 1));
+  const vec = mode === '8085' ? 0x40 : 0x400;
+  const entry = r.entry ?? r.symbols.START ?? (code.find(c => c.addr >= vec) || code[0] || { addr: lo }).addr;
+  M.resetCPU(); M.breakpoints.clear(); setPC(entry);
+  mon.addr = entry; mon.st = 'addr'; mon.fresh = true; mon.keepUser = false;
+  const total = code.reduce((a, c) => a + c.bytes.length, 0);
+  errs.innerHTML = `<li class="ok">Assembled ${total} bytes (${H4(lo)}H–${H4(hi)}H). Entry ${H4(entry)}H. Press GO or Run.</li>`;
+  buildListing();
+  const ms = lesson && (lesson.mem ?? (lesson.memSym ? r.symbols[lesson.memSym] : undefined));
+  memStart = ms !== undefined ? ms & ~15 : entry & ~15; $('memAddr').value = hex(memStart, mode === '8085' ? 4 : 5);
+  setStatus('Loaded — entry ' + H4(entry) + 'H', '');
+  refreshAll(); return true;
+}
+$('errs').onclick = e => { const li = e.target.closest('li[data-l]'); if (li) gotoLine(+li.dataset.l); };
+$('bAsm').onclick = $('bAsm2').onclick = () => { if (assemble()) showTab(true); };
+
+// ---------- listing ----------
+let rowByAddr = new Map(), curRow = null;
+function buildListing() {
+  rowByAddr = new Map();
+  const rows = asm.listing.map((e, i) => {
+    const has = e.bytes.length > 0, by = e.bytes.slice(0, 6).map(H2).join(' ') + (e.bytes.length > 6 ? ' …' : '');
+    const showA = has || /^\s*[A-Za-z_?@.][\w?@.]*\s*:/.test(e.src) || e.equ !== undefined;
+    const a = e.equ !== undefined ? '=' + H4(e.equ) : showA ? H4(e.addr) : '';
+    if (has && !rowByAddr.has(e.addr)) rowByAddr.set(e.addr, i);
+    return `<tr data-a="${has ? e.addr : ''}" id="lr${i}"><td class="bp" title="Toggle breakpoint"></td><td class="a">${a}</td><td class="b">${by}</td><td>${esc(e.src.replace(/\t/g, '        '))}</td></tr>`;
+  });
+  $('listing').innerHTML = `<table>${rows.join('')}</table>`;
+  curRow = null;
+}
+$('listing').onclick = e => {
+  const td = e.target.closest('td.bp'); if (!td) return;
+  const tr = td.parentElement; if (tr.dataset.a === '') return;
+  const a = +tr.dataset.a; if (M.breakpoints.has(a)) M.breakpoints.delete(a); else M.breakpoints.add(a);
+  tr.classList.toggle('has-bp', M.breakpoints.has(a));
+};
+function markListing(scroll) {
+  if (!asm) return;
+  const pc = M.pc(); const i = rowByAddr.get(pc);
+  const row = i !== undefined ? $('lr' + i) : null;
+  if (row === curRow) return;
+  if (curRow) curRow.classList.remove('cur');
+  curRow = row; if (!row) return;
+  row.classList.add('cur');
+  const box = $('listing');
+  if (!box.hidden && (scroll || running)) { const t = row.offsetTop, h = box.clientHeight; if (t < box.scrollTop + 20 || t > box.scrollTop + h - 40) box.scrollTop = t - h / 3; }
+}
+
+// ---------- run control ----------
+function run() {
+  if (running) return;
+  if (asmSrc !== null && asmSrc !== src.value) setStatus('Running (source edited since last assemble)', 'run'); else setStatus('Running from ' + M.addrText(M.pc()), 'run');
+  running = true; firstRun = true; lastHalt = false; lastT = performance.now(); animAcc = 0; mon.st = 'run';
+  M.cpu.halted = false; M.dispUser = false;
+  $('chip-CPU').classList.add('act');
+  requestAnimationFrame(loop);
+}
+function stop(reason) {
+  if (!running) return;
+  running = false; $('chip-CPU').classList.remove('act');
+  mon.keepUser = M.dispUser;
+  mon.st = 'step';
+  if (reason) setStatus(reason + ' at ' + M.addrText(M.pc()), /finished|back to monitor/.test(reason) ? 'halt' : '');
+  refreshAll();
+}
+function doStep() {
+  if (running) stop();
+  const before = M.pc();
+  const L = M.buildLines();
+  if (M.cpu.halted) { const c = M.cpu.checkInterrupts(L); if (!c) { setStatus('CPU is halted (HLT) — waiting for an interrupt', 'halt'); M.advance(M.clockHz / 100); return; } M.advance(c); }
+  else M.stepOne();
+  setStatus('Stepped ' + (mode === '8085' ? H4(before) + 'H' : '0000:' + H4(before)) + ' → ' + M.addrText(M.pc()), '');
+}
+function loop(t) {
+  if (!running) return;
+  let dt = Math.min(0.05, (t - lastT) / 1000); lastT = t;
+  let res = { stop: null };
+  if (speed === 'anim') {
+    animAcc += dt; if (animAcc >= 0.25) { animAcc = 0; res = M.run(1, firstRun); firstRun = false; }
+  } else if (speed === 'max') {
+    const t0 = performance.now(); while (performance.now() - t0 < 12 && !res.stop) { res = M.run(M.clockHz / 100, firstRun); firstRun = false; }
+  } else { res = M.run(M.clockHz * dt * +speed, firstRun); firstRun = false; }
+  if (res.stop) { stop(res.stop); return; }
+  const hl = M.cpu.halted;
+  if (hl !== lastHalt) { lastHalt = hl; setStatus(hl ? 'Running — CPU in HLT, waiting for an interrupt' : 'Running', 'run'); }
+  frameRefresh(t);
+  requestAnimationFrame(loop);
+}
+$('bRun').onclick = () => { if (mon.st === 'addr' || mon.st === 'data') setPC(mon.addr); run(); };
+$('bStep').onclick = () => { doStep(); mon.st = 'step'; refreshAll(); };
+$('bStop').onclick = () => stop('Stopped');
+$('bReset').onclick = () => monKey2('RESET');
+$('speed').onchange = () => { speed = $('speed').value; };
+document.addEventListener('keydown', e => {
+  if (e.key === 'F5') { e.preventDefault(); if (running) stop('Stopped'); else $('bRun').click(); }
+  else if (e.key === 'F10') { e.preventDefault(); $('bStep').click(); }
+  else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $('bAsm').click(); }
+  else if (memSel !== null && document.activeElement && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && document.activeElement.id !== 'board' && document.activeElement.id !== 'term') memKey(e);
+});
+
+// ---------- registers ----------
+let prevRegs = {};
+function regPanelDefs() {
+  const c = M.cpu;
+  if (mode === '8085') return [['A', () => c.A, v => c.A = v, 2], ['B', () => c.B, v => c.B = v, 2], ['C', () => c.C, v => c.C = v, 2], ['D', () => c.D, v => c.D = v, 2], ['E', () => c.E, v => c.E = v, 2], ['H', () => c.H, v => c.H = v, 2], ['L', () => c.L, v => c.L = v, 2], ['F', () => c.F, v => c.F = v, 2], ['SP', () => c.SP, v => c.SP = v, 4], ['PC', () => c.PC, v => c.PC = v, 4]];
+  const r = c.r, s = c.s;
+  return [['AX', () => r[0], v => r[0] = v, 4], ['BX', () => r[3], v => r[3] = v, 4], ['CX', () => r[1], v => r[1] = v, 4], ['DX', () => r[2], v => r[2] = v, 4], ['SP', () => r[4], v => r[4] = v, 4], ['BP', () => r[5], v => r[5] = v, 4], ['SI', () => r[6], v => r[6] = v, 4], ['DI', () => r[7], v => r[7] = v, 4], ['CS', () => s[1], v => s[1] = v, 4], ['DS', () => s[3], v => s[3] = v, 4], ['SS', () => s[2], v => s[2] = v, 4], ['ES', () => s[0], v => s[0] = v, 4], ['IP', () => c.IP, v => c.IP = v, 4], ['FLAGS', () => c.flags, v => c.flags = v, 4]];
+}
+function buildRegs() {
+  $('regs').innerHTML = regPanelDefs().map(([n], i) => `<div class="reg" id="rg${i}"><label for="ri${i}">${n}</label><input id="ri${i}" data-i="${i}" maxlength="4" spellcheck="false" autocomplete="off"></div>`).join('');
+  prevRegs = {};
+}
+$('regs').addEventListener('change', e => {
+  const i = +e.target.dataset.i, d = regPanelDefs()[i]; const v = parseInt(e.target.value, 16);
+  if (!isNaN(v)) { d[2](v & (d[3] === 2 ? 0xFF : 0xFFFF)); setStatus(d[0] + ' set to ' + hex(v, d[3]) + 'H', ''); }
+  refreshAll();
+});
+$('regs').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
+function refreshRegs(markChanges) {
+  const defs = regPanelDefs();
+  defs.forEach(([n, g, , w], i) => {
+    const v = hex(g(), w), inp = $('ri' + i);
+    if (document.activeElement !== inp) inp.value = v;
+    inp.readOnly = running;
+    if (markChanges) $('rg' + i).classList.toggle('chg', prevRegs[n] !== undefined && prevRegs[n] !== v);
+    prevRegs[n] = v;
+  });
+  $('flags').innerHTML = M.cpu.flagsList().map(([n, v]) => `<button class="flag${v ? ' on' : ''}" data-f="${n}" ${running ? 'disabled' : ''}>${n}<b>${v}</b></button>`).join('');
+  $('cycTxt').textContent = M.cpu.cycles.toLocaleString() + ' T-states · ' + (M.cpu.cycles / M.clockHz * 1000).toFixed(2) + ' ms';
+  const pc = M.pc(), d = mode === '8085' ? dis8085(a => M.mem[a & 0xFFFF], pc) : dis8086(a => M.mem[a], pc, M.cpu.IP);
+  $('curins').innerHTML = `Next: <b>${esc(M.addrText(pc))}</b> &nbsp;${d.bytes.map(H2).join(' ')} &nbsp;<b>${esc(d.text)}</b>${M.cpu.halted ? ' &nbsp;(halted)' : ''}`;
+}
+$('flags').onclick = e => {
+  const b = e.target.closest('.flag'); if (!b || running) return;
+  const f = b.dataset.f, c = M.cpu;
+  const map85 = { S: 'fS', Z: 'fZ', AC: 'fAC', P: 'fP', CY: 'fCY', IE: 'IE' }, map86 = { O: 'OF', D: 'DF', I: 'IF', T: 'TF', S: 'SF', Z: 'ZF', A: 'AF', P: 'PF', C: 'CF' };
+  const k = (mode === '8085' ? map85 : map86)[f]; c[k] ^= 1; refreshAll();
+};
+
+// ---------- memory ----------
+let memStart = 0x0400, memMode = 'hex', memSel = null, memNib = null, memPrev = null;
+function renderMem() {
+  const m = M.mem, pc = M.pc(), w = mode === '8085' ? 4 : 5;
+  const sp = mode === '8085' ? M.cpu.SP : ((M.cpu.s[2] << 4) + M.cpu.r[4]) & 0xFFFFF;
+  let h = '<table>';
+  if (memMode === 'hex') {
+    const insLen = (mode === '8085' ? dis8085(a => m[a & 0xFFFF], pc) : dis8086(a => m[a], pc, M.cpu.IP)).len;
+    const cur = Array.from(m.slice(memStart, memStart + 128));
+    for (let r = 0; r < 8; r++) {
+      const base = (memStart + r * 16) & M.amask;
+      h += `<tr><td class="ad">${hex(base, w)}</td>`;
+      let asc = '';
+      for (let c = 0; c < 16; c++) {
+        const a = (base + c) & M.amask, v = m[a];
+        const cls = ['by']; if (a >= pc && a < pc + insLen) cls.push('pc'); if (a === sp || a === sp + 1) cls.push('sp'); if (a === memSel) cls.push('sel');
+        if (memPrev && memPrev.start === memStart && memPrev.v[r * 16 + c] !== v) cls.push('chg');
+        h += `<td class="${cls.join(' ')}" data-a="${a}">${H2(v)}</td>`;
+        asc += v >= 32 && v < 127 ? String.fromCharCode(v) : '·';
+      }
+      h += `<td class="asc">${esc(asc)}</td></tr>`;
+    }
+    memPrev = { start: memStart, v: cur };
+  } else {
+    let a = memStart;
+    for (let i = 0; i < 16; i++) {
+      const ip = mode === '8086' ? a & 0xFFFF : a;
+      const d = mode === '8085' ? dis8085(x => m[x & 0xFFFF], a) : dis8086(x => m[x], a, ip);
+      h += `<tr><td class="ad">${hex(a, w)}</td><td class="${a === pc ? 'pc' : ''}">${d.bytes.map(H2).join(' ').padEnd(18)}</td><td>${esc(d.text)}</td></tr>`;
+      a = (a + d.len) & M.amask;
+    }
+  }
+  $('mem').innerHTML = h + '</table>';
+}
+$('mem').onclick = e => { const td = e.target.closest('td.by'); if (!td) return; memSel = +td.dataset.a; memNib = null; document.activeElement && document.activeElement.blur && document.activeElement.blur(); renderMem(); };
+function memKey(e) {
+  if (e.key === 'Escape') { memSel = null; renderMem(); return; }
+  if (e.key === 'ArrowRight') { memSel = (memSel + 1) & M.amask; memNib = null; e.preventDefault(); renderMem(); return; }
+  if (e.key === 'ArrowLeft') { memSel = (memSel - 1) & M.amask; memNib = null; e.preventDefault(); renderMem(); return; }
+  if (!/^[0-9a-fA-F]$/.test(e.key)) return;
+  e.preventDefault();
+  const d = parseInt(e.key, 16);
+  if (memNib === null) { memNib = d; M.mem[memSel] = d; }
+  else { M.mem[memSel] = (memNib << 4) | d; memNib = null; memSel = (memSel + 1) & M.amask; if (memSel >= memStart + 128) { memStart += 16; $('memAddr').value = hex(memStart, mode === '8085' ? 4 : 5); } }
+  renderMem();
+}
+$('memAddr').addEventListener('change', () => { const v = parseInt($('memAddr').value.replace(/H$/i, ''), 16); if (!isNaN(v)) { memStart = v & M.amask; } $('memAddr').value = hex(memStart, mode === '8085' ? 4 : 5); renderMem(); });
+$('memAddr').addEventListener('keydown', e => { if (e.key === 'Enter') $('memAddr').dispatchEvent(new Event('change')); });
+$('mHex').onclick = () => { memMode = 'hex'; $('mHex').setAttribute('aria-pressed', true); $('mDis').setAttribute('aria-pressed', false); renderMem(); };
+$('mDis').onclick = () => { memMode = 'dis'; memStart = M.pc(); $('memAddr').value = hex(memStart, mode === '8085' ? 4 : 5); $('mDis').setAttribute('aria-pressed', true); $('mHex').setAttribute('aria-pressed', false); renderMem(); };
+$('mPC').onclick = () => { memStart = memMode === 'dis' ? M.pc() : M.pc() & ~15 & M.amask; $('memAddr').value = hex(memStart, mode === '8085' ? 4 : 5); renderMem(); };
+$('mSP').onclick = () => { const sp = mode === '8085' ? M.cpu.SP : ((M.cpu.s[2] << 4) + M.cpu.r[4]); memStart = sp & ~15 & M.amask; $('memAddr').value = hex(memStart, mode === '8085' ? 4 : 5); renderMem(); };
+
+// ---------- peripheral tabs ----------
+let curTab = 'ppi';
+function selTab(p) { curTab = p; document.querySelectorAll('#ptabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.p === p)); document.querySelectorAll('.pane').forEach(x => x.classList.toggle('show', x.id === 'p-' + p)); renderPeriph(true); }
+$('ptabs').onclick = e => { const b = e.target.closest('button'); if (b) selTab(b.dataset.p); };
+const P = (base, r) => hex(base + r * M.stride, 2) + 'H';
+const bitsHTML = (id, n = 8, btn = false) => Array.from({ length: n }, (_, i) => btn ? `<button class="bit" data-id="${id}" data-b="${n - 1 - i}">${n - 1 - i}</button>` : `<span class="bit" data-b="${n - 1 - i}">${n - 1 - i}</span>`).join('');
+$('gpioOutBits').innerHTML = bitsHTML('go'); $('gpioInBits').innerHTML = bitsHTML('gi', 8, true);
+function setBits(el, v, dimMask = 0) { [...el.children].forEach(c => { const b = +c.dataset.b; c.classList.toggle('on', !!(v & (1 << b))); c.classList.toggle('dim', !!(dimMask & (1 << b))); }); }
+document.addEventListener('click', e => {
+  const b = e.target.closest('button.bit[data-id]'); if (!b) return;
+  const bit = 1 << +b.dataset.b, id = b.dataset.id;
+  if (id === 'gi') M.gpioIn ^= bit;
+  else if (id === 'pa') M.ppi.sw[0] ^= bit; else if (id === 'pb') M.ppi.sw[1] ^= bit; else if (id === 'pc') M.ppi.sw[2] ^= bit;
+  else if (id === 'ir') { M.pic.pulse(+b.dataset.b); setStatus('IR' + b.dataset.b + ' pulsed on the 8259', running ? 'run' : ''); }
+  renderPeriph(true);
+});
+let ppiCtrlShown = -1;
+function buildPPI() {
+  const p = M.ppi; ppiCtrlShown = p.ctrl;
+  const row = (nm, id, port, dirIn, extra = '') => `<div class="row8"><span class="nm">${nm} ${port}</span><span class="badge ${dirIn ? 'i' : 'o'}">${dirIn ? 'in' : 'out'}</span><div class="bits" id="ppi-${id}">${bitsHTML(id, 8, dirIn)}</div><span class="hexv" id="ppi-${id}v"></span>${extra}</div>`;
+  const cMixed = p.dirCU() !== p.dirCL();
+  $('ppiRows').innerHTML = row('PA', 'pa', P(0x10, 0), p.dirA()) + row('PB', 'pb', P(0x10, 1), p.dirB()) +
+    `<div class="row8"><span class="nm">PC ${P(0x10, 2)}</span><span class="badge ${p.dirCU() ? 'i' : 'o'}">U ${p.dirCU() ? 'in' : 'out'}</span><span class="badge ${p.dirCL() ? 'i' : 'o'}">L ${p.dirCL() ? 'in' : 'out'}</span><div class="bits" id="ppi-pc">${Array.from({ length: 8 }, (_, i) => { const b = 7 - i, inp = b >= 4 ? p.dirCU() : p.dirCL(); return inp ? `<button class="bit" data-id="pc" data-b="${b}">${b}</button>` : `<span class="bit" data-b="${b}">${b}</span>`; }).join('')}</div><span class="hexv" id="ppi-pcv"></span></div>`;
+  $('ppiDesc').textContent = (p.writes ? p.describe() : 'After reset all three ports are inputs (control word 9BH). Write a mode-set word to the control port.') + (cMixed ? '' : '');
+}
+// stepper motor
+const motor = { last: 0, angle: 0, el: 0 };
+const ELEC = { 1: 0, 3: 45, 2: 90, 6: 135, 4: 180, 12: 225, 8: 270, 9: 315 };
+function updMotor() {
+  const v = M.ppi.dirCL() ? 0 : M.ppi.lat[2] & 15;
+  if (v !== motor.last) { if (ELEC[v] !== undefined && ELEC[motor.last] !== undefined) { let d = ELEC[v] - ELEC[motor.last]; d = ((d + 540) % 360) - 180; if (Math.abs(d) < 180) motor.angle += d / 6; } motor.last = v; }
+  const coils = [1, 2, 4, 8].map((b, i) => { const a = i * 90 - 90, x = 60 + 44 * Math.cos(a * Math.PI / 180), y = 60 + 44 * Math.sin(a * Math.PI / 180); return `<rect x="${x - 9}" y="${y - 9}" width="18" height="18" rx="3" fill="${v & b ? '#ff5a1f' : '#2a3d33'}" stroke="#0006"/><text x="${x}" y="${y + 4}" text-anchor="middle" font-size="10" font-family="JetBrains Mono" fill="#fff">${'ABCD'[i]}</text>`; }).join('');
+  $('motor').innerHTML = `<circle cx="60" cy="60" r="56" fill="#0b2418" stroke="#ffffff30"/>${coils}<g transform="rotate(${motor.angle.toFixed(1)} 60 60)"><circle cx="60" cy="60" r="26" fill="#c8ccd0" stroke="#7a8086" stroke-width="2"/><path d="M60 36 L67 60 L60 84 L53 60 Z" fill="#9aa0a6"/><circle cx="60" cy="40" r="5" fill="#ff5a1f"/></g><circle cx="60" cy="60" r="4" fill="#333"/>`;
+  $('motorTxt').textContent = 'Position ' + (((motor.angle % 360) + 360) % 360).toFixed(1) + '° · coils ' + hex(v, 1) + 'H';
+}
+function buildPIT() {
+  $('pitCards').innerHTML = [0, 1, 2].map(i => `<div class="cardp"><div class="k">Counter ${i} · ${P(0x20, i)}</div><div class="v" id="pitce${i}">—</div><div class="sub" id="pitinfo${i}"></div><div class="row8" style="border:0;padding:4px 0 0"><span class="pill"><i id="pitout${i}"></i>OUT${i}</span><label class="sw small"><input type="checkbox" id="gate${i}" ${M.pit.gate[i] ? 'checked' : ''}><span>GATE${i}</span></label></div></div>`).join('');
+  [0, 1, 2].forEach(i => $('gate' + i).onchange = e => { M.pit.gate[i] = e.target.checked ? 1 : 0; });
+}
+function buildPIC() {
+  const rows = [['IRR', 'irr'], ['ISR', 'isr'], ['IMR', 'imr']];
+  $('picRows').innerHTML = rows.map(([n, k]) => `<div class="row8"><span class="nm">${n}</span><div class="bits" id="pic-${k}">${bitsHTML(k)}</div><span class="hexv" id="pic-${k}v"></span></div>`).join('');
+  $('irBtns').innerHTML = bitsHTML('ir', 8, true);
+  const btn = (k, t) => `<button class="pbtn" data-int="${k}">${t}</button>`;
+  $('intBtns').innerHTML = mode === '8085' ? btn('trap', 'Pulse TRAP') + btn('r75', 'Pulse RST 7.5') + btn('r65', 'Pulse RST 6.5') + btn('r55', 'Pulse RST 5.5') : btn('nmi', 'Pulse NMI') + btn('intr', 'Pulse 8259 IR4');
+}
+$('intBtns').onclick = e => {
+  const b = e.target.closest('button[data-int]'); if (!b) return; const k = b.dataset.int, w = Math.round(M.clockHz * 0.0002);
+  if (k === 'trap' || k === 'nmi') M.nmiPulse = w; else if (k === 'r75') M.lines.r75 = 1; else if (k === 'r65') M.pulse65 = w; else if (k === 'r55') M.pulse55 = w; else M.pic.pulse(4);
+  setStatus(b.textContent + ' — done', running ? 'run' : ''); renderPeriph(true);
+};
+function buildMap() {
+  const s = M.stride;
+  const rows = [['GPIO', 0x00, ['OUT: 8 LEDs (D2–D9)', 'IN: 8 switches'], 1], ['8255 PPI', 0x10, ['Port A', 'Port B', 'Port C', 'Control word (write)'], 4], ['8253 PIT', 0x20, ['Counter 0', 'Counter 1', 'Counter 2', 'Control word (write)'], 4], ['8259 PIC', 0x30, ['A0=0: ICW1, OCW2, OCW3 / read IRR or ISR', 'A0=1: ICW2–4, OCW1 / read IMR'], 2],
+    ['8250 UART', 0x40, ['THR (write) / RBR (read) / DLL', 'IER / DLM', 'IIR (read)', 'LCR (bit 7 = DLAB)', 'MCR', 'LSR (bit 0 data ready, bit 5 THR empty)', 'MSR', 'Scratch'], 8], ['8251 USART', 0x50, ['Data', 'Mode / command (write), status (read)'], 2], ['ADC0809', 0x60, ['Write: start conversion (data = channel) · Read: result', 'Status: bit 0 = EOC'], 2], ['DAC0800', 0x70, ['Write: output level 00–FFH (0–5 V)'], 1], ['Display latches', 0x80, ['Digit 0 (leftmost)', 'Digit 1', 'Digit 2', 'Digit 3', 'Digit 4', 'Digit 5', 'Digit 6', 'Digit 7'], 8]];
+  $('mapTbl').innerHTML = '<tr><th>Device</th><th>Port</th><th>Register</th></tr>' + rows.map(([n, b, regs, k]) => regs.map((r, i) => `<tr><td>${i ? '' : n}</td><td>${hex(b + i * s, 2)}H</td><td>${r}</td></tr>`).join('')).join('');
+  $('mapNote').textContent = mode === '8085' ? '8085 kit: devices use consecutive port addresses (A0, A1 go to the chip register-select pins). Use IN port / OUT port with an 8-bit port number.' : '8086 kit: with a 16-bit data bus every device sits on the low byte (D0–D7), so registers are at EVEN addresses — A1, A2 select the register and A0 is not used. Use OUT port,AL for ports up to FFH, or MOV DX,port then OUT DX,AL.';
+  const codes = [0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F, 0x77, 0x7C, 0x39, 0x5E, 0x79, 0x71];
+  $('segTbl').innerHTML = '<tr>' + codes.map((_, i) => `<th>${hex(i, 1)}</th>`).join('') + '</tr><tr>' + codes.map(c => `<td>${H2(c)}</td>`).join('') + '</tr>';
+  $('ppiPorts').textContent = `ports ${P(0x10, 0)}–${P(0x10, 3)}`; $('pitPorts').textContent = `ports ${P(0x20, 0)}–${P(0x20, 3)}`; $('picPorts').textContent = `ports ${P(0x30, 0)}, ${P(0x30, 1)}`; $('adcPorts').textContent = `start/data ${P(0x60, 0)}, status ${P(0x60, 1)} · EOC after about 100 µs`;
+  $('serPorts').textContent = `8250 UART at ${P(0x40, 0)}–${P(0x40, 7)} and 8251 USART at ${P(0x50, 0)}/${P(0x50, 1)} share this terminal. Click the terminal and type to send.`;
+}
+// speaker
+let audio = null;
+$('spk').onchange = () => {
+  if ($('spk').checked && !audio) { try { const ctx = new (window.AudioContext || window.webkitAudioContext)(); const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'square'; g.gain.value = 0; o.connect(g).connect(ctx.destination); o.start(); audio = { ctx, o, g }; } catch (e) { $('spkTxt').textContent = 'Sound is not available in this browser.'; } }
+  if (audio) audio.ctx.resume && audio.ctx.resume();
+};
+function updSound() {
+  const f = M.pit.freq(2, PIT_CLK), k = M.pit.c[2];
+  const on = $('spk').checked && f >= 20 && f <= 15000 && k.mode === 3;
+  if (audio) { audio.g.gain.setTargetAtTime(on ? 0.04 : 0, audio.ctx.currentTime, 0.01); if (on) audio.o.frequency.setTargetAtTime(f, audio.ctx.currentTime, 0.005); }
+  $('spkTxt').textContent = f ? `OUT2 ${f.toFixed(1)} Hz` + ($('spk').checked ? '' : ' — speaker off') : 'OUT2 idle';
+}
+// terminal
+let termText = '';
+function termFlush() {
+  if (!M.term.out.length) return;
+  for (const c of M.term.out.splice(0)) { if (c === 13) continue; if (c === 8) { termText = termText.slice(0, -1); continue; } termText += c === 10 ? '\n' : (c >= 32 && c < 127 ? String.fromCharCode(c) : '·'); }
+  if (termText.length > 8000) termText = termText.slice(-6000);
+  const t = $('term'); t.textContent = termText; t.scrollTop = t.scrollHeight;
+  M.act.UART = (M.act.UART || 0);
+}
+$('term').addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  let c = null; if (e.key.length === 1) c = e.key.charCodeAt(0); else if (e.key === 'Enter') c = 13; else if (e.key === 'Backspace') c = 8; else if (e.key === 'Escape') c = 27;
+  if (c !== null && c < 128) { e.preventDefault(); M.rxChar(c); if (!running) setStatus('Character queued — run a program that reads the serial port', ''); }
+});
+$('termClr').onclick = () => { termText = ''; $('term').textContent = ''; };
+// ADC
+['adc0', 'adc1'].forEach((id, i) => $(id).oninput = () => { M.adcCh[i] = +$(id).value; $(id + 'v').textContent = H2(M.adcCh[i]) + 'H'; });
+// scope
+function drawScope() {
+  const cv = $('scope'), W = cv.clientWidth, H = cv.clientHeight; if (!W) return;
+  const dpr = window.devicePixelRatio || 1; if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  g.strokeStyle = '#ffffff14'; g.lineWidth = 1;
+  for (let i = 1; i < 10; i++) { g.beginPath(); g.moveTo(i * W / 10, 0); g.lineTo(i * W / 10, H); g.stroke(); }
+  for (let i = 1; i < 5; i++) { g.beginPath(); g.moveTo(0, i * H / 5); g.lineTo(W, i * H / 5); g.stroke(); }
+  const tdiv = +$('tdiv').value, span = tdiv * 10 * M.clockHz, now = M.cpu.cycles, t0 = now - span;
+  const pts = M.dac; const yOf = v => H - 6 - (v / 255) * (H - 12), xOf = c => (c - t0) / span * W;
+  g.strokeStyle = '#7CFFB0'; g.lineWidth = 2; g.shadowColor = '#43e07a'; g.shadowBlur = 6; g.beginPath();
+  let i = pts.length - 1; while (i > 0 && pts[i][0] > t0) i--;
+  let v = i >= 0 && pts.length ? pts[i][1] : M.dacVal; g.moveTo(0, yOf(v));
+  for (let j = Math.max(i + 1, 0); j < pts.length; j++) { const x = xOf(pts[j][0]); g.lineTo(x, yOf(v)); v = pts[j][1]; g.lineTo(x, yOf(v)); }
+  g.lineTo(W, yOf(v)); g.stroke(); g.shadowBlur = 0;
+  g.fillStyle = '#a9c2b3'; g.font = '12px JetBrains Mono'; g.fillText('5 V', 6, 14); g.fillText('0 V', 6, H - 8);
+  $('dacTxt').textContent = `Last ${H2(M.dacVal)}H = ${(M.dacVal / 255 * 5).toFixed(2)} V`;
+}
+$('tdiv').onchange = () => drawScope();
+
+let periphT = 0;
+function renderPeriph(force) {
+  // GPIO
+  setBits($('gpioOutBits'), M.gpioOut); setBits($('gpioInBits'), M.gpioIn);
+  $('gpioOutV').textContent = H2(M.gpioOut) + 'H'; $('gpioInV').textContent = H2(M.gpioIn) + 'H';
+  ledEls.forEach(l => l.classList.toggle('on', !!(M.gpioOut & (1 << +l.dataset.b))));
+  if (curTab === 'ppi') {
+    const p = M.ppi; if (p.ctrl !== ppiCtrlShown || force) buildPPI();
+    const a = p.read(0), b = p.read(1), c = p.read(2);
+    setBits($('ppi-pa'), a); setBits($('ppi-pb'), b); setBits($('ppi-pc'), c);
+    $('ppi-pav').textContent = H2(a) + 'H'; $('ppi-pbv').textContent = H2(b) + 'H'; $('ppi-pcv').textContent = H2(c) + 'H';
+    const pa = p.dirA() ? 0 : p.lat[0]; paSegEls.forEach((e, i) => e.setAttribute('fill', pa & (1 << i) ? '#ff5a1f' : '#3a1c12'));
+    updMotor();
+  }
+  if (curTab === 'pit') {
+    if (force || !$('pitce0')) buildPIT();
+    const MN = ['0 interrupt on terminal count', '1 one-shot', '2 rate generator', '3 square wave', '4 software strobe', '5 hardware strobe'];
+    M.pit.c.forEach((k, i) => {
+      $('pitce' + i).textContent = k.prog ? hex(k.ce & 0xFFFF, 4) + 'H' : '—';
+      const f = M.pit.freq(i, PIT_CLK);
+      $('pitinfo' + i).textContent = k.prog ? `Mode ${MN[k.mode]} · count ${k.init ? (k.init & 0xFFFF || 65536) : 'not loaded'}${f ? ' · ' + (f >= 1000 ? (f / 1000).toFixed(2) + ' kHz' : f.toFixed(1) + ' Hz') : ''}` : 'Not programmed';
+      $('pitout' + i).classList.toggle('on', !!k.out);
+    });
+  }
+  if (curTab === 'int') {
+    if (force || !$('pic-irr')) buildPIC();
+    const pc = M.pic;
+    [['irr', pc.irr], ['isr', pc.isr], ['imr', pc.imr]].forEach(([k, v]) => { setBits($('pic-' + k), v); $('pic-' + k + 'v').textContent = H2(v) + 'H'; });
+    const c = M.cpu, pill = (n, on, extra = '') => `<span class="pill"><i class="${on ? 'on' : ''}"></i>${n}${extra}</span>`;
+    $('cpuPins').innerHTML = mode === '8085'
+      ? pill('IE', c.IE) + pill('RST 7.5', c.I75, c.M75 ? ' (masked)' : '') + pill('RST 6.5', M.lines.r65, c.M65 ? ' (masked)' : '') + pill('RST 5.5', M.lines.r55, c.M55 ? ' (masked)' : '') + pill('INTR', pc.int) + pill('TRAP', M.nmiPulse > 0) + `<span class="sub">ticks ${M.tickCount}</span>`
+      : pill('IF', c.IF) + pill('INTR', M.tickEnable ? M.tickLatch : pc.int, M.tickEnable ? ' ← tick' : ' ← 8259') + pill('NMI', M.nmiPulse > 0) + `<span class="sub">ticks ${M.tickCount}</span>`;
+    let st;
+    if (!pc.inited) st = pc.step ? 'Initialisation in progress — waiting for ICW' + pc.step : 'Not initialised — write ICW1 to the A0=0 port first.';
+    else {
+      const i1 = pc.icw[0], i4 = pc.icw[3];
+      st = `ICW1 ${H2(i1)}H: ${i1 & 8 ? 'level' : 'edge'} triggered, ${i1 & 2 ? 'single' : 'cascade'}, ${i1 & 1 ? 'ICW4 needed' : 'no ICW4'}. ` + (mode === '8086' ? `IR0–7 → types ${H2(pc.icw[1] & 0xF8)}H–${H2((pc.icw[1] & 0xF8) + 7)}H.` : `IR0 → CALL ${H4(pc.addr85(0))}H, interval ${(i1 >> 2) & 1 ? 4 : 8}.`) + (i1 & 1 ? ` ICW4 ${H2(i4)}H: ${i4 & 1 ? '8086' : '8085'} mode, ${i4 & 2 ? 'auto' : 'normal'} EOI.` : '');
+      if (mode === '8086' && !(i1 & 1 && i4 & 1)) st += ' Warning: 8086 mode needs ICW4 with bit 0 = 1.';
+    }
+    $('picState').textContent = st;
+    $('picLog').innerHTML = pc.log.map(l => esc(l.s) + (l.n > 1 ? ` <b>×${l.n}</b>` : '')).join('<br>');
+  }
+  if (curTab === 'serial') {
+    const u = M.uart, s = M.usart;
+    $('serInfo').textContent = `8250: ${u.baud()} baud, ${(u.lcr & 3) + 5} data bits, ${u.lcr & 8 ? 'parity' : 'no parity'}, ${u.lcr & 4 ? 2 : 1} stop · 8251: ${s.expectMode ? 'waiting for mode word' : 'mode ' + H2(s.mode) + 'H, command ' + H2(s.cmd) + 'H'} · ${u.rx.length} char(s) waiting`;
+    $('serWarn').textContent = s.warn;
+  }
+  if (curTab === 'adc') {
+    $('adc0v').textContent = H2(M.adcCh[0]) + 'H'; $('adc1v').textContent = H2(M.adcCh[1]) + 'H';
+    $('adcState').textContent = `Channel ${M.adc.ch || 0} · result ${H2(M.adc.data)}H (${(M.adc.data / 255 * 5).toFixed(2)} V) · EOC = ${M.adc.eoc}`;
+    drawScope();
+  }
+  if (curTab === 'map') {
+    $('ioLog').innerHTML = '<tr><th>Cycle</th><th>Dir</th><th>Port</th><th>Data</th><th>Device</th></tr>' + M.ioLog.slice(-12).reverse().map(x => { const d = M.decode(x.p); return `<tr><td>${x.c}</td><td>${x.dir}</td><td>${hex(x.p, 2)}H</td><td>${H2(x.v)}H</td><td>${d ? d.d + ' reg ' + d.r : 'unmapped'}</td></tr>`; }).join('');
+  }
+  updSound();
+}
+const CHIPOF = { PPI: 'PPI', PIT: 'PIT', PIC: 'PIC', UART: 'UART', USART: 'USART', ADC: 'ADC', DAC: 'DAC', GPIO: 'GAL', DISP: 'GAL' };
+function chipsGlow(now) {
+  for (const k in M.act) { if (M.act[k] !== lastAct[k]) { lastAct[k] = M.act[k]; const c = CHIPOF[k]; chipT[c] = now; chipT.GAL = now; } }
+  for (const c of ['PPI', 'PIT', 'PIC', 'UART', 'USART', 'ADC', 'DAC', 'GAL']) $('chip-' + c).classList.toggle('act', now - (chipT[c] || 0) < 160);
+  if (M.ev.unmapped !== undefined) { const p = M.ev.unmapped; M.ev.unmapped = undefined; if (!running || speed === 'anim') setStatus('Port ' + hex(p, 2) + 'H is not decoded on the ' + mode + ' kit' + (mode === '8086' && p % 2 ? ' (odd address — 8086 kit I/O is on even addresses)' : ''), 'err'); }
+}
+let lastFull = 0;
+function frameRefresh(t) {
+  paintDisp(monSegs());
+  termFlush(); chipsGlow(t);
+  if (t - periphT > 60) { periphT = t; renderPeriph(false); }
+  if (t - lastFull > 120 || speed === 'anim') { lastFull = t; refreshRegs(speed === 'anim'); renderMem(); markListing(false); }
+}
+function refreshAll() {
+  paintDisp(monSegs()); refreshRegs(true); renderMem(); markListing(true); renderPeriph(false); termFlush(); chipsGlow(performance.now());
+}
+// idle animation (TEST key, chip fade, scope)
+function idle(t) { if (!running) { paintDisp(monSegs()); chipsGlow(t); if (t - periphT > 100) { periphT = t; if (curTab === 'adc' || curTab === 'pit') renderPeriph(false); } termFlush(); } requestAnimationFrame(idle); }
+
+// ---------- mode switch ----------
+function setMode(m, first) {
+  stop(); mode = m; store.set('mode', m);
+  M.setMode(m); M.resetAll();
+  $('m8085').setAttribute('aria-pressed', m === '8085'); $('m8086').setAttribute('aria-pressed', m === '8086');
+  $('silkTitle').textContent = m + ' MICROPROCESSOR KIT';
+  $('silkClock').textContent = m === '8085' ? '3.072 MHz · 64 KB' : '5 MHz · 1 MB';
+  $('chip-CPU').textContent = m === '8085' ? 'INTEL 8085A' : 'INTEL 8086';
+  $('tickLbl').textContent = m === '8085' ? '10 ms tick → RST 7.5' : '10 ms tick → INTR';
+  $('kitNote').innerHTML = m === '8085'
+    ? '<b>Keypad:</b> ADDR then hex keys sets the address · DATA then hex keys edits the byte · + / – walk memory · REG then A, B, C, D, E, F(flags), 8(H), 9(L), 4(SP), 5(PC) · GO runs from the address · STEP traces one instruction · INTR pulses TRAP. End programs with <b>RST 1</b> (or HLT) to return to the monitor. User RAM starts at 8000H.'
+    : '<b>Keypad:</b> ADDR then hex keys sets the address · DATA then hex keys edits the byte · + / – walk memory · REG then 0–F shows AX…DI, CS…ES, FLAG and the flag bits · IP edits IP · GO runs · STEP traces · OFFSET8/16 fill in a jump displacement · INS/DEL shift memory · INTR pulses NMI. End programs with <b>INT 3</b> to return to the monitor. Programs load at 0000:0400H.';
+  buildKeys(); buildRegs(); buildMap(); fillLessons(); buildPIC(); buildPPI();
+  mon.st = 'banner'; mon.addr = m === '8085' ? 0x8000 : 0x0400; memStart = mon.addr; asm = null; asmSrc = null;
+  $('memAddr').value = hex(memStart, m === '8085' ? 4 : 5); $('listing').innerHTML = ''; $('errs').innerHTML = '';
+  const saved = store.get('lesson_' + m) || (m === '8086' ? 'runlight' : 'ledcount');
+  loadLesson(saved, true);
+  mon.st = 'banner';
+  if (!first) setStatus('Switched to the ' + m + ' kit', '');
+  refreshAll();
+}
+$('m8085').onclick = () => { if (mode !== '8085') setMode('8085'); };
+$('m8086').onclick = () => { if (mode !== '8086') setMode('8086'); };
+$('tickSw').onchange = () => { M.tickEnable = $('tickSw').checked; setStatus('10 ms tick ' + (M.tickEnable ? 'connected to ' + (mode === '8085' ? 'RST 7.5' : 'INTR (type 08H)') : 'disconnected (still on 8259 IR1)'), running ? 'run' : ''); };
+
+setMode(store.get('mode') === '8085' ? '8085' : '8086', true);
+showTab(true);
+requestAnimationFrame(idle);
+if (asm) { mon.st = 'banner'; run(); setStatus('Running the lesson — press Stop or any monitor key', 'run'); }
+}
+
+</script>
+</body>
+</html>

@@ -19,4 +19,7 @@
 <link rel="icon" href="{{ '/favicon.svg' | relative_url }}" type="image/svg+xml">
 <meta name="color-scheme" content="light dark">
 <script src="{{ '/assets/js/theme.js' | relative_url }}" defer></script>
+{%- if page.copy_code %}
+<script src="{{ '/assets/js/copy-code.js' | relative_url }}" defer data-label="{{ page.copy_code.label | escape }}" data-done="{{ page.copy_code.done | escape }}"></script>
+{%- endif %}
 {% feed_meta %}

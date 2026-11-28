@@ -47,6 +47,9 @@ The site rebuilds itself in about 2 minutes. Check progress in the **Actions** t
 16. [Add a photo album to the gallery](#16-add-a-photo-album-to-the-gallery)
 17. [Edit "My Vision"](#17-edit-my-vision)
 18. [How the email links work](#18-how-the-email-links-work)
+19. [Get the site into Google Search](#19-get-the-site-into-google-search)
+20. [Colour themes and dark mode](#20-colour-themes-and-dark-mode)
+21. [The 8085 / 8086 Trainer Kit Simulator](#21-the-8085--8086-trainer-kit-simulator)
 
 ---
 
@@ -493,3 +496,22 @@ Visitors can click the **gear** on the right edge of the screen (it stays in pla
 
 - **Rename the options or the gear's hover label:** edit `content/_data/themes.yml`.
 - **Change a theme's colour:** in `assets/css/main.css`, edit the `--accent-light` (used on white) and `--accent-dark` (used in dark mode) values for that theme, and the matching `.swatch--<name>` dot.
+
+---
+
+## 21. The 8085 / 8086 Trainer Kit Simulator
+
+The kit is at **/trainer-kit/**. It is in the top menu as "Trainer Kit", and the homepage, the Teaching page and the CSE 2203 page link to it.
+
+| What | File |
+|---|---|
+| The guide page (all its text, sample programs and tables) | `content/_pages/trainer-kit.md` |
+| The simulator itself (one self-contained HTML file) | `trainer-kit/simulator/index.html` |
+| The screenshot at the top of the guide | `files/images/trainer-kit/simulator-overview.jpg` |
+| The homepage link text | `teaching_tool:` in `content/_pages/home.md` |
+
+- **Edit the guide:** open `content/_pages/trainer-kit.md` on GitHub and edit it like any Markdown page. A sample program goes in a box between two lines of three back-ticks (` ```text ` … ` ``` `). The **Copy** button appears on it by itself.
+- **Replace the simulator with a newer version:** upload the new HTML file to `trainer-kit/simulator/` and name it `index.html`, replacing the old one. Before you commit, find the `← How to use` link in the top bar of the old file and copy it into the new one, so students can get back to the guide. The file has no Jekyll front matter, so it is published exactly as it is.
+- **Add a lesson to the simulator's menu:** lessons live inside the simulator file, in the `LESSONS` list near the end. Ask Claude to add one, and to test that it assembles.
+- **Before you publish a new sample program in the guide,** run it in the simulator and copy the results from the screen. Never type expected results from memory.
+

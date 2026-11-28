@@ -44,6 +44,8 @@ _includes/                 head, header, footer, pub, course-groups,
                            course-materials, material-row
 assets/css/main.css        all styles (design tokens at the top)
 _config.yml                data_dir, collections_dir, collections.pages, plugins
+trainer-kit/simulator/index.html  8085/8086 trainer-kit simulator: a self-contained static file (no front matter, copied verbatim, own fonts/styles). Only local edits: <title>/description/favicon and the "← How to use" link (href="../") in the top bar
+content/_pages/trainer-kit.md     its guide page at /trainer-kit/ (prose page, `copy_code:` front matter loads assets/js/copy-code.js)
 scripts/sync_drive.py      Drive API → content/_data/drive/*.json
 scripts/sync_gallery.py   CI: Drive "Website Gallery" (id in content/_data/gallery.yml) → each sub-folder = album → files/gallery/drive/<slug>/*.jpg + content/_albums/drive-<slug>.md (generated, git-ignored). Captions = Drive description or file name (camera names → none); leading date in folder name = album date; HEIC via pillow-heif; EXIF/GPS stripped
 scripts/optimize_images.py CI only: rotate, resize ≤1600 px, strip EXIF/GPS for files/gallery + files/images/posts
@@ -102,6 +104,7 @@ or `bundle exec jekyll serve`. Posts with a future date are not built: that's th
 | Thyroid paper | Author list withheld. Show title + "Under review" only |
 | ACS Omega | Siam's specific contribution not yet provided. Draft article needs it |
 | Materials | EEE 237, EEE 325, CSE 1301, 1303, 2203 and 3205 have Drive folders and course pages. The four CSE pages carry the summary, syllabus, weekly lesson plan and references from Siam's course outlines (16 Nov 2026). EEE 326 and EEE 220 have none. Never publish the phone number or university email that appear in the outlines |
+| Trainer Kit | Added 28 Nov 2026 at /trainer-kit/ (nav item, homepage `teaching_tool`, Teaching notice, CSE 2203 note). Every sample program and expected result in the guide was checked by running it in the simulator's own assembler/CPU. Keep it that way for new samples. The guide says the port map is the simulator's own and real lab kits may differ |
 | Cuff, Sundaram and Kuhn materials | Siam decided (16 Nov 2026) to keep them public, with author credits |
 
 ## When asked to make a change

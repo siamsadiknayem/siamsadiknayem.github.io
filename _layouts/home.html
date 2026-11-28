@@ -92,6 +92,9 @@ layout: default
     <p class="secondary measure">{{ page.teaching_intro }}</p>
     {% include course-groups.html %}
     <p class="more"><a href="{{ '/teaching/' | relative_url }}">Course materials library →</a></p>
+    {%- if page.teaching_tool %}
+    <p class="more" style="margin-top:6px"><a href="{{ page.teaching_tool.url | relative_url }}">{{ page.teaching_tool.label }}</a></p>
+    {%- endif %}
   </div>
 </section>
 
